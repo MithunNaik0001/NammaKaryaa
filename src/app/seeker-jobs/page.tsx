@@ -6,7 +6,8 @@ import { auth, db } from "../../lib/firebase";
 import { collection, query, getDocs, orderBy } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import SeekerSidebar from "../../components/SeekerSidebar";
-import { MdLocationOn, MdAttachMoney, MdSchedule, MdPeople, MdSearch, MdFilterList } from 'react-icons/md';
+import { MdLocationOn, MdAttachMoney, MdSchedule, MdPeople, MdSearch, MdFilterList, MdPhone } from 'react-icons/md';
+import { FaWhatsapp } from 'react-icons/fa';
 
 type Job = {
     id: string;
@@ -21,6 +22,8 @@ type Job = {
     locality: string;
     createdAt: string;
     createdBy: string;
+    mobile?: string;
+    whatsapp?: string;
 };
 
 export default function SeekerJobsPage() {
@@ -51,8 +54,27 @@ export default function SeekerJobsPage() {
             const querySnapshot = await getDocs(q);
             const jobsList: Job[] = [];
 
+            // Fetch candidate requirements to get contact info
+            const reqQuery = query(collection(db, "candidate-requermen"));
+            const reqSnapshot = await getDocs(reqQuery);
+            const contactMap = new Map();
+
+            reqSnapshot.forEach((doc) => {
+                const reqData = doc.data();
+                const userId = reqData.createdBy || reqData.userId;
+                if (userId) {
+                    contactMap.set(userId, {
+                        mobile: reqData.mobile || "",
+                        whatsapp: reqData.whatsapp || ""
+                    });
+                }
+            });
+
             querySnapshot.forEach((doc) => {
                 const data = doc.data();
+                const userId = data.createdBy || data.userId;
+                const contact = contactMap.get(userId) || {};
+
                 jobsList.push({
                     id: doc.id,
                     searchJob: data.searchJob || "",
@@ -66,6 +88,8 @@ export default function SeekerJobsPage() {
                     locality: data.locality || "",
                     createdAt: data.createdAt || "",
                     createdBy: data.createdBy || "",
+                    mobile: contact.mobile,
+                    whatsapp: contact.whatsapp,
                 });
             });
 
@@ -381,11 +405,20 @@ export default function SeekerJobsPage() {
                     margin-top: 20px;
                     padding-top: 15px;
                     border-top: 1px solid var(--color-gray-border);
+                    flex-wrap: wrap;
+                    gap: 10px;
                 }
 
                 .posted-date {
                     font-size: 0.85rem;
                     color: var(--color-text-subtle);
+                }
+
+                .action-buttons {
+                    display: flex;
+                    gap: 8px;
+                    flex-wrap: wrap;
+                    align-items: center;
                 }
 
                 .apply-btn {
@@ -402,6 +435,36 @@ export default function SeekerJobsPage() {
 
                 .apply-btn:hover {
                     background-color: #2ec589;
+                }
+
+                .contact-btn {
+                    padding: 10px 18px;
+                    border: none;
+                    border-radius: 8px;
+                    font-size: 0.9rem;
+                    font-weight: 600;
+                    cursor: pointer;
+                    transition: all 0.2s;
+                    display: flex;
+                    align-items: center;
+                    gap: 6px;
+                    color: white;
+                }
+
+                .whatsapp-btn {
+                    background-color: #25D366;
+                }
+
+                .whatsapp-btn:hover {
+                    background-color: #20BA5A;
+                }
+
+                .call-btn {
+                    background-color: #007AFF;
+                }
+
+                .call-btn:hover {
+                    background-color: #0066DD;
                 }
 
                 .shift-badge {
@@ -626,9 +689,25 @@ export default function SeekerJobsPage() {
 
                                     <div className="job-footer">
                                         <span className="posted-date">Posted {formatDate(job.createdAt)}</span>
-                                        <Link href={`/job-details/${job.id}`}>
-                                            <button className="apply-btn">candidate requirement</button>
-                                        </Link>
+                                        <div className="action-buttons">
+                                            <Link href={`/job-details/${job.id}`}>
+                                                <button className="apply-btn">candidate requirement</button>
+                                            </Link>
+                                            {job.whatsapp && (
+                                                <a href={`https://wa.me/${job.whatsapp.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hi, I'm interested in the ${job.searchJob || 'position'}.`)}`} target="_blank" rel="noopener noreferrer">
+                                                    <button className="contact-btn whatsapp-btn">
+                                                        <FaWhatsapp /> WhatsApp
+                                                    </button>
+                                                </a>
+                                            )}
+                                            {job.mobile && (
+                                                <a href={`tel:${job.mobile}`}>
+                                                    <button className="contact-btn call-btn">
+                                                        <MdPhone /> Call
+                                                    </button>
+                                                </a>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
                             ))

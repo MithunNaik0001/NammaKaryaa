@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { db, auth } from "../../../lib/firebase";
-import { doc, getDoc, collection, query, where, getDocs } from "firebase/firestore";
+import { doc, getDoc, collection, query, where, getDocs, addDoc, serverTimestamp } from "firebase/firestore";
 import SeekerSidebar from "../../../components/SeekerSidebar";
 
 type JobData = {
@@ -57,8 +57,61 @@ export default function JobDetailsPage() {
                 setApplyLoading(false);
                 return;
             }
-            // Save applied job directly to Firestore 'appliedJobs' collection
+
             const { searchJob, cityTown, createdBy, numJobs, minIncome, maxIncome, shift, jobType, locality } = jobData || {};
+
+            if (!createdBy) {
+                setApplyError('Job owner information not found.');
+                setApplyLoading(false);
+                return;
+            }
+
+            // Get seeker profile information
+            const seekerQuery = query(
+                collection(db, 'seeker-proffessian'),
+                where('createdBy', '==', user.uid)
+            );
+            const seekerSnapshot = await getDocs(seekerQuery);
+
+            let seekerName = user.displayName || 'Job Seeker';
+            let seekerProfession = '';
+            let seekerCity = '';
+            let seekerPhone = '';
+
+            if (!seekerSnapshot.empty) {
+                const seekerData = seekerSnapshot.docs[0].data();
+                seekerName = seekerData.name || user.displayName || 'Job Seeker';
+                seekerProfession = (seekerData.selectedJobs && seekerData.selectedJobs.length > 0)
+                    ? seekerData.selectedJobs.join(', ')
+                    : seekerData.profession || '';
+                seekerCity = seekerData.cityTown || seekerData.city || '';
+                seekerPhone = seekerData.phoneNumber || '';
+            }
+
+            // Get seeker requirement information
+            const requirementQuery = query(
+                collection(db, 'seeker-requirement'),
+                where('createdBy', '==', user.uid)
+            );
+            const requirementSnapshot = await getDocs(requirementQuery);
+
+            let seekerEducation = '';
+            let seekerExperience = '';
+            let seekerWhatsApp = '';
+
+            if (!requirementSnapshot.empty) {
+                const reqData = requirementSnapshot.docs[0].data();
+                seekerEducation = (reqData.minimumEducation && reqData.minimumEducation.length > 0)
+                    ? reqData.minimumEducation.join(', ')
+                    : '';
+                seekerExperience = (reqData.experience && reqData.experience.length > 0)
+                    ? reqData.experience.join(', ')
+                    : '';
+                seekerPhone = reqData.phoneNumber || seekerPhone;
+                seekerWhatsApp = reqData.whatsappNumber || '';
+            }
+
+            // Save applied job to appliedJobs collection
             const appliedJob = {
                 userId: user.uid,
                 title: searchJob || '',
@@ -66,19 +119,40 @@ export default function JobDetailsPage() {
                 location: cityTown || '',
                 type: jobType || '',
                 salary: minIncome && maxIncome ? `₹${minIncome} - ₹${maxIncome}` : '',
-                description: '', // Add if available
-                skills: [], // Add if available
+                description: '',
+                skills: [],
                 status: 'pending',
                 appliedDate: new Date().toISOString().split('T')[0],
                 jobId,
-                seekerName: user.displayName || '',
+                seekerName: seekerName,
                 seekerEmail: user.email || '',
             };
-            // Import Firestore addDoc and collection
-            const { addDoc, collection } = await import('firebase/firestore');
+
             await addDoc(collection(db, 'appliedJobs'), appliedJob);
+
+            // Create notification for job owner
+            await addDoc(collection(db, 'notifications'), {
+                recipientId: createdBy,
+                senderId: user.uid,
+                type: 'job_application',
+                title: 'New Job Application',
+                message: `${seekerName} has applied for ${searchJob || 'your job'}`,
+                jobId: jobId,
+                jobTitle: searchJob || 'Job Position',
+                seekerName: seekerName,
+                seekerProfession: seekerProfession,
+                seekerCity: seekerCity,
+                seekerPhone: seekerPhone,
+                seekerWhatsApp: seekerWhatsApp,
+                seekerEducation: seekerEducation,
+                seekerExperience: seekerExperience,
+                read: false,
+                createdAt: serverTimestamp(),
+            });
+
             setApplySuccess('Applied successfully! The job owner will be notified.');
         } catch (err) {
+            console.error('Error applying for job:', err);
             setApplyError('Failed to apply. Try again.');
         } finally {
             setApplyLoading(false);

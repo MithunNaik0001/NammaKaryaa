@@ -12,6 +12,8 @@ export default function CandidateRequirementPage() {
     const [education, setEducation] = useState<string[]>([]);
     const [experience, setExperience] = useState<string[]>([]);
     const [gender, setGender] = useState<string | null>(null);
+    const [phoneNumber, setPhoneNumber] = useState<string>('');
+    const [whatsappNumber, setWhatsappNumber] = useState<string>('');
     const [upiId, setUpiId] = useState<string>('');
     const [feedback, setFeedback] = useState<string | null>(null);
     const [resultVisible, setResultVisible] = useState(false);
@@ -31,6 +33,9 @@ export default function CandidateRequirementPage() {
         const errors: string[] = [];
         if (education.length === 0) errors.push('Select at least one minimum education.');
         if (experience.length === 0) errors.push('Select at least one experience range.');
+        if (!phoneNumber.trim()) errors.push('Please enter phone number.');
+        if (phoneNumber.trim() && !/^\d{10}$/.test(phoneNumber.trim())) errors.push('Phone number must be 10 digits.');
+        if (whatsappNumber.trim() && !/^\d{10}$/.test(whatsappNumber.trim())) errors.push('WhatsApp number must be 10 digits.');
         if (!upiIdClean) errors.push('Please enter UPI ID.');
         if (upiIdClean && !validUpiId(upiIdClean)) errors.push('UPI ID must be in format: username@bank (e.g., user@paytm).');
 
@@ -44,9 +49,14 @@ export default function CandidateRequirementPage() {
             minimumEducation: education,
             experience,
             preferredGender: gender,
+            phoneNumber: phoneNumber.trim(),
             upiId: upiIdClean,
             createdAt: new Date().toISOString(),
         };
+
+        if (whatsappNumber.trim()) {
+            payload.whatsappNumber = whatsappNumber.trim();
+        }
 
         const user = auth.currentUser;
         if (user) payload.createdBy = user.uid;
@@ -73,6 +83,8 @@ export default function CandidateRequirementPage() {
         setEducation([]);
         setExperience([]);
         setGender(null);
+        setPhoneNumber('');
+        setWhatsappNumber('');
         setUpiId('');
         setFeedback(null);
         setResultVisible(false);
@@ -87,12 +99,12 @@ export default function CandidateRequirementPage() {
                     <div className="mb-4">
                         <label className="block font-semibold mb-2">Minimum education</label>
                         <div className="flex gap-2 flex-wrap">
-                            {['10th', '12th', 'Diploma', 'Graduate'].map((lvl) => (
+                            {['None', '10th', '12th', 'Diploma', 'Graduate'].map((lvl) => (
                                 <button
                                     key={lvl}
                                     type="button"
                                     onClick={() => toggleMulti(education, lvl, setEducation)}
-                                    className={`px-3 py-2 rounded-full border font-semibold ${education.includes(lvl) ? 'bg-blue-50 border-blue-400 text-blue-700' : 'bg-transparent'}`}>
+                                    className={`px-3 py-2 rounded-full border font-semibold ${education.includes(lvl) ? 'bg-orange-50 border-orange-400 text-orange-700' : 'bg-transparent'}`}>
                                     {lvl}
                                 </button>
                             ))}
@@ -130,6 +142,30 @@ export default function CandidateRequirementPage() {
                     </div>
 
                     <div className="mb-4">
+                        <label className="block font-semibold mb-2">Phone Number</label>
+                        <input
+                            type="text"
+                            value={phoneNumber}
+                            onChange={(e) => setPhoneNumber(e.target.value)}
+                            placeholder="Enter 10-digit phone number"
+                            className="w-full px-3 py-2 border rounded focus:outline-none focus:ring focus:ring-blue-200"
+                        />
+                        <div className="text-sm text-gray-500 mt-2">Required — 10 digits only.</div>
+                    </div>
+
+                    <div className="mb-4">
+                        <label className="block font-semibold mb-2">WhatsApp Number</label>
+                        <input
+                            type="text"
+                            value={whatsappNumber}
+                            onChange={(e) => setWhatsappNumber(e.target.value)}
+                            placeholder="Enter 10-digit WhatsApp number (optional)"
+                            className="w-full px-3 py-2 border rounded focus:outline-none focus:ring focus:ring-blue-200"
+                        />
+                        <div className="text-sm text-gray-500 mt-2">Optional — 10 digits if provided.</div>
+                    </div>
+
+                    <div className="mb-4">
                         <label className="block font-semibold mb-2">Enter UPI ID</label>
                         <input
                             className="p-2.5 rounded-md border w-full max-w-md"
@@ -141,8 +177,8 @@ export default function CandidateRequirementPage() {
                     </div>
 
                     <div className="flex gap-2 mt-4">
-                        <button type="button" className="px-4 py-2 rounded-md bg-blue-600 text-white font-bold" onClick={onSave}>Save & Next</button>
-                        <button type="button" className="px-4 py-2 rounded-md border" onClick={onReset}>Reset</button>
+                        <button type="button" className="px-4 py-2 rounded-md text-white font-bold hover:bg-[#D49E01]" style={{ backgroundColor: '#EFB702' }} onClick={onSave}>Save & Next</button>
+                        <button type="button" className="px-4 py-2 rounded-md border hover:bg-gray-50" onClick={onReset}>Reset</button>
                     </div>
 
                     <div className="mt-4">

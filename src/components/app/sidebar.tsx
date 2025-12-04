@@ -110,7 +110,7 @@ export default function Sidebar() {
           { href: '/hire-Myprofile', icon: MdPerson, label: 'My Profile' },
           { href: '/payment-history', icon: MdPayment, label: 'Payment History' },
           { href: '/hire-proffesion', icon: MdWork, label: 'Post a job' },
-          { href: '/find-job', icon: MdSearch, label: 'Find job' },
+          { href: '/find-job', icon: MdSearch, label: 'Find Workers' },
         ].map((item) => {
           const active = isActive(item.href);
           return (
@@ -128,6 +128,7 @@ export default function Sidebar() {
                 textDecoration: 'none',
                 gap: 12,
               }}
+              suppressHydrationWarning
             >
               <item.icon style={{ fontSize: '1.2rem' }} />
               <span style={{ fontWeight: 500 }}>{item.label}</span>
@@ -136,7 +137,7 @@ export default function Sidebar() {
         })}
       </nav>
 
-      <div style={{ marginTop: 'auto', padding: '0 20px 20px' }}>
+      <div style={{ marginTop: '2cm', padding: '0 20px 20px' }}>
         <button
           onClick={handleLogout}
           className="logout"

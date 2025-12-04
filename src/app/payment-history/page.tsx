@@ -224,7 +224,7 @@ export default function Page(): JSX.Element {
     }
 
     return (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: 20 }}>
+        <div style={{ minHeight: '100vh', width: '100%', background: 'linear-gradient(135deg, #f8fafc 0%, #e0f2fe 100%)', padding: '30px 0' }}>
             <div className="dashboard-container">
                 <h1>Payments history</h1>
                 {orders.length > 0 && (
@@ -374,63 +374,89 @@ export default function Page(): JSX.Element {
 
             <style>{`
         /* --- General Setup --- */
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body { height: 100%; width: 100%; overflow-x: hidden; }
+        body { 
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            color: #0f172a;
+            font-size: 15px;
+            line-height: 1.6;
+        }
+
         .dashboard-container {
             width: 100%;
-            max-width: 1000px;
+            max-width: 100%;
             background-color: #ffffff;
-            border-radius: 10px;
-            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
-            padding: 30px;
+            border-radius: 0;
+            box-shadow: none;
+            padding: 40px 60px;
         }
 
         h1 {
-            font-size: 1.5rem;
-            font-weight: 500;
-            color: #333;
+            font-size: 2rem;
+            font-weight: 700;
+            color: #0f172a;
             margin-top: 0;
-            margin-bottom: 30px;
+            margin-bottom: 35px;
+            letter-spacing: -0.02em;
         }
 
         /* --- Make Payment Section --- */
         .make-payment-section {
-            background-color: #f9f9fb;
-            padding: 20px;
-            border-radius: 8px;
-            margin-bottom: 30px;
+            background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+            padding: 30px;
+            border-radius: 12px;
+            margin-bottom: 35px;
+            border: 1px solid #a7f3d0;
+            box-shadow: 0 2px 10px rgba(52, 211, 153, 0.1);
         }
 
         .payment-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 15px;
+            margin-bottom: 24px;
         }
 
-        .payment-header h2 { font-size: 1.2rem; font-weight: 500; color: #555; margin: 0; }
-        .payment-header a { color: #007bff; text-decoration: none; font-size: 0.9rem; }
+        .payment-header h2 { font-size: 1.4rem; font-weight: 700; color: #0f172a; margin: 0; letter-spacing: -0.01em; }
+        .payment-header a { color: #3b82f6; text-decoration: none; font-size: 0.95rem; font-weight: 600; transition: all 0.2s; padding: 8px 14px; border-radius: 6px; }
+        .payment-header a:hover { background-color: rgba(59, 130, 246, 0.1); color: #2563eb; }
 
-        .payment-methods { display: flex; gap: 15px; }
+        .payment-methods { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
 
-        .pay-icon { width: 36px; height: 36px; display:inline-block; vertical-align:middle; }
-        .payment-card .method-label { margin-left:10px; font-weight:700; }
+        .pay-icon { width: 40px; height: 40px; display:inline-block; vertical-align:middle; }
+        .payment-card .method-label { margin-left:10px; font-weight:600; font-size: 0.95rem; color: #0f172a; }
 
         .payment-card {
-            flex: 1;
             background-color: #ffffff;
-            border: 1px solid #e0e0e0;
-            border-radius: 8px;
-            padding: 20px 10px;
-            height: 60px;
+            border: 2px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 24px 16px;
+            height: 80px;
             display: flex;
             justify-content: center;
             align-items: center;
             cursor: pointer;
-            transition: box-shadow 0.2s;
+            transition: all 0.25s ease;
+            position: relative;
         }
 
-        .payment-card:hover { box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        .payment-card:hover { transform: translateY(-3px); box-shadow: 0 6px 16px rgba(0,0,0,0.1); border-color: #34d399; }
 
         .logo-text { font-size: 1.5rem; font-weight: 700; }
+
+        /* --- Responsive Design --- */
+        @media (max-width: 1400px) {
+            .payment-methods { grid-template-columns: repeat(2, 1fr); }
+            .dashboard-container { padding: 35px 40px; }
+        }
+        @media (max-width: 768px) {
+            .payment-methods { grid-template-columns: 1fr; }
+            .payments-table { font-size: 0.88rem; }
+            .payments-table th, .payments-table td { padding: 14px 12px; }
+            h1 { font-size: 1.6rem; }
+            .dashboard-container { padding: 25px 20px; }
+        }
         .paypal { color: #003087; }
         .mastercard { font-size: 0; position: relative; width: 60px; height: 40px; }
         .mastercard::before, .mastercard::after { content: ''; position: absolute; width: 40px; height: 40px; border-radius: 50%; top: 0; }
@@ -441,16 +467,19 @@ export default function Page(): JSX.Element {
         .apple-pay img { height: 35px; }
 
         /* --- Alerts / status --- */
-        .details-btn { background-color: #eef3f7; color: #4a5a6a; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-size: 0.85rem; transition: background-color 0.2s; }
-        .details-btn:hover { background-color: #dde8f0; }
+        .details-btn { background-color: #f8fafc; color: #0f172a; border: 1px solid #e2e8f0; padding: 9px 16px; border-radius: 7px; cursor: pointer; font-size: 0.9rem; font-weight: 600; transition: all 0.2s; }
+        .details-btn:hover { background-color: #e2e8f0; transform: translateY(-1px); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1); }
 
         /* --- Payments History Table --- */
-        .payments-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; text-align: left; margin-top: 20px }
-        .payments-table thead { background-color: #eef3f7; color: #555; font-weight: 500; }
-        .payments-table th, .payments-table td { padding: 12px 15px; border-bottom: 1px solid #eef3f7; }
-        .payments-table tr:nth-child(even) { background-color: #fcfcfc; }
-        .payments-table tr:hover { background-color: #f7f9fa; }
-        .payments-table tr.on-hold-row { background-color: #eaf4ff; }
+        .payments-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.95rem; text-align: left; margin-top: 25px; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06); }
+        .payments-table thead { background-color: #ffffff; color: #0f172a; font-weight: 700; border-bottom: 2px solid #e2e8f0; }
+        .payments-table th, .payments-table td { padding: 16px 18px; border-bottom: 1px solid #e2e8f0; }
+        .payments-table th { font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.05em; }
+        .payments-table tbody tr { background-color: white; transition: all 0.2s; }
+        .payments-table tbody tr:nth-child(even) { background-color: #f8fafc; }
+        .payments-table tbody tr:hover { background-color: #e0f2fe; transform: scale(1.005); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); }
+        .payments-table tr.on-hold-row { background-color: #fef3c7; }
+        .payments-table tr.on-hold-row:hover { background-color: #fde68a; }
 
         .status { display:flex; align-items:center; gap:10px; font-weight:500; }
         .status-dot { width:8px; height:8px; border-radius:50%; display:inline-block; }

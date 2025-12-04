@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { auth, db } from "../../lib/firebase";
-import { collection, query, where, getDocs, orderBy, doc, updateDoc } from "firebase/firestore";
+import { collection, query, where, getDocs, doc, updateDoc } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 
 type Notification = {
@@ -15,6 +15,13 @@ type Notification = {
     message: string;
     jobId?: string;
     jobTitle?: string;
+    seekerName?: string;
+    seekerProfession?: string;
+    seekerCity?: string;
+    seekerPhone?: string;
+    seekerWhatsApp?: string;
+    seekerEducation?: string;
+    seekerExperience?: string;
     read: boolean;
     createdAt: any;
 };
@@ -41,8 +48,7 @@ export default function NotificationsPage() {
             setLoading(true);
             const q = query(
                 collection(db, "notifications"),
-                where("recipientId", "==", userId),
-                orderBy("createdAt", "desc")
+                where("recipientId", "==", userId)
             );
 
             const querySnapshot = await getDocs(q);
@@ -59,9 +65,25 @@ export default function NotificationsPage() {
                     message: data.message || "",
                     jobId: data.jobId,
                     jobTitle: data.jobTitle,
+                    seekerName: data.seekerName,
+                    seekerProfession: data.seekerProfession,
+                    seekerCity: data.seekerCity,
+                    seekerPhone: data.seekerPhone,
+                    seekerWhatsApp: data.seekerWhatsApp,
+                    seekerEducation: data.seekerEducation,
+                    seekerExperience: data.seekerExperience,
                     read: data.read || false,
                     createdAt: data.createdAt,
                 });
+            });
+
+            // Sort by createdAt in memory (most recent first)
+            notifs.sort((a, b) => {
+                if (!a.createdAt) return 1;
+                if (!b.createdAt) return -1;
+                const aTime = a.createdAt.toMillis ? a.createdAt.toMillis() : new Date(a.createdAt).getTime();
+                const bTime = b.createdAt.toMillis ? b.createdAt.toMillis() : new Date(b.createdAt).getTime();
+                return bTime - aTime;
             });
 
             setNotifications(notifs);
@@ -103,7 +125,7 @@ export default function NotificationsPage() {
 
     function formatDate(timestamp: any): string {
         if (!timestamp) return "Recently";
-        
+
         let date: Date;
         if (timestamp.toDate) {
             date = timestamp.toDate();
@@ -123,15 +145,15 @@ export default function NotificationsPage() {
         if (diffMinutes < 60) return `${diffMinutes}m ago`;
         if (diffHours < 24) return `${diffHours}h ago`;
         if (diffDays < 7) return `${diffDays}d ago`;
-        
-        return date.toLocaleDateString('en-IN', { 
-            month: 'short', 
+
+        return date.toLocaleDateString('en-IN', {
+            month: 'short',
             day: 'numeric',
             year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined
         });
     }
 
-    const filteredNotifications = filter === "unread" 
+    const filteredNotifications = filter === "unread"
         ? notifications.filter(n => !n.read)
         : notifications;
 
@@ -377,15 +399,15 @@ export default function NotificationsPage() {
                             ← Back to Dashboard
                         </Link>
                     </div>
-                    
+
                     <div className="filters">
-                        <button 
+                        <button
                             className={`filter-btn ${filter === "all" ? "active" : ""}`}
                             onClick={() => setFilter("all")}
                         >
                             All ({notifications.length})
                         </button>
-                        <button 
+                        <button
                             className={`filter-btn ${filter === "unread" ? "active" : ""}`}
                             onClick={() => setFilter("unread")}
                         >
@@ -411,8 +433,8 @@ export default function NotificationsPage() {
                         </div>
                     ) : (
                         filteredNotifications.map((notification) => (
-                            <div 
-                                key={notification.id} 
+                            <div
+                                key={notification.id}
                                 className={`notification-card ${!notification.read ? "unread" : ""}`}
                                 onClick={() => !notification.read && markAsRead(notification.id)}
                             >
@@ -425,9 +447,72 @@ export default function NotificationsPage() {
                                         {formatDate(notification.createdAt)}
                                     </span>
                                 </div>
-                                
+
                                 <p className="notification-message">{notification.message}</p>
-                                
+
+                                {/* Seeker Details for Job Applications */}
+                                {notification.type === "job_application" && (
+                                    <div style={{
+                                        marginTop: '15px',
+                                        padding: '15px',
+                                        backgroundColor: '#f8fafc',
+                                        borderRadius: '8px',
+                                        border: '1px solid #e2e8f0'
+                                    }}>
+                                        <h4 style={{ fontSize: '0.9rem', fontWeight: '600', marginBottom: '10px', color: '#0f172a' }}>
+                                            📋 Applicant Details
+                                        </h4>
+                                        <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '8px 15px', fontSize: '0.85rem' }}>
+                                            {notification.seekerName && (
+                                                <>
+                                                    <span style={{ fontWeight: '600', color: '#64748b' }}>Name:</span>
+                                                    <span style={{ color: '#0f172a' }}>{notification.seekerName}</span>
+                                                </>
+                                            )}
+                                            {notification.seekerProfession && (
+                                                <>
+                                                    <span style={{ fontWeight: '600', color: '#64748b' }}>Profession:</span>
+                                                    <span style={{ color: '#0f172a' }}>{notification.seekerProfession}</span>
+                                                </>
+                                            )}
+                                            {notification.seekerCity && (
+                                                <>
+                                                    <span style={{ fontWeight: '600', color: '#64748b' }}>Location:</span>
+                                                    <span style={{ color: '#0f172a' }}>{notification.seekerCity}</span>
+                                                </>
+                                            )}
+                                            {notification.seekerEducation && (
+                                                <>
+                                                    <span style={{ fontWeight: '600', color: '#64748b' }}>Education:</span>
+                                                    <span style={{ color: '#0f172a' }}>{notification.seekerEducation}</span>
+                                                </>
+                                            )}
+                                            {notification.seekerExperience && (
+                                                <>
+                                                    <span style={{ fontWeight: '600', color: '#64748b' }}>Experience:</span>
+                                                    <span style={{ color: '#0f172a' }}>{notification.seekerExperience}</span>
+                                                </>
+                                            )}
+                                            {notification.seekerPhone && (
+                                                <>
+                                                    <span style={{ fontWeight: '600', color: '#64748b' }}>Phone:</span>
+                                                    <a href={`tel:${notification.seekerPhone}`} style={{ color: '#34d399', textDecoration: 'none' }} onClick={(e) => e.stopPropagation()}>
+                                                        📞 {notification.seekerPhone}
+                                                    </a>
+                                                </>
+                                            )}
+                                            {notification.seekerWhatsApp && (
+                                                <>
+                                                    <span style={{ fontWeight: '600', color: '#64748b' }}>WhatsApp:</span>
+                                                    <a href={`https://wa.me/91${notification.seekerWhatsApp}`} target="_blank" rel="noopener noreferrer" style={{ color: '#25D366', textDecoration: 'none' }} onClick={(e) => e.stopPropagation()}>
+                                                        💬 {notification.seekerWhatsApp}
+                                                    </a>
+                                                </>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+
                                 <div className="notification-footer">
                                     <span className="notification-tag">
                                         {notification.type === "job_application" ? "📝 Application" : "ℹ️ Info"}
@@ -437,8 +522,8 @@ export default function NotificationsPage() {
                                             <span className="notification-tag">
                                                 💼 {notification.jobTitle}
                                             </span>
-                                            <Link 
-                                                href={`/job-details/${notification.jobId}`} 
+                                            <Link
+                                                href={`/job-details/${notification.jobId}`}
                                                 className="view-job-link"
                                                 onClick={(e) => e.stopPropagation()}
                                             >

@@ -21,6 +21,8 @@ export default function HireProffesionPage() {
     const [feedback, setFeedback] = useState<string | null>(null);
     const locBtnRef = useRef<HTMLButtonElement | null>(null);
     const [isSaving, setIsSaving] = useState(false);
+    const [showCitySuggestions, setShowCitySuggestions] = useState<boolean>(false);
+    const [showLocalitySuggestions, setShowLocalitySuggestions] = useState<boolean>(false);
 
     const jobOptions = [
         'Plumber', 'Electrician', 'Carpenter', 'Painter', 'Mason', 'Welder',
@@ -30,6 +32,23 @@ export default function HireProffesionPage() {
         'Admin/Office', 'Marketing/Sales', 'Designing', 'Mechanics',
         'Tailoring', 'Photography', 'Agriculture'
     ];
+
+    const citiesData: { [key: string]: string[] } = {
+        'KUMTA': ['Mirjan', 'Kagal', 'Gokarna', 'Yellapur', 'Sirsi'],
+        'SULLAI': ['Subramanya', 'Kadaba', 'Bellare', 'Vittal'],
+        'PUTTURU': ['Uppinangady', 'Kabaka', 'Nekkilady', 'Sampya'],
+        'MADIKERI': ['Virajpet', 'Kushalnagar', 'Somwarpet', 'Gonikoppal'],
+        'MANGALURU': ['Hampankatta', 'Kankanady', 'Kadri', 'Bejai', 'Urwa'],
+        'KUNDAPUR': ['Byndoor', 'Gangolli', 'Trasi', 'Basrur'],
+        'HONNAVAR': ['Alvekodi', 'Kasarkod', 'Manki', 'Gerusoppa'],
+        'BHATKAL': ['Murdeshwar', 'Shirali', 'Hadil', 'Mavinkurve'],
+        'BENGALURU': ['Jayanagar', 'Koramangala', 'Whitefield', 'Indiranagar', 'BTM Layout'],
+        'MUMBAI': ['Andheri', 'Bandra', 'Borivali', 'Dadar', 'Powai']
+    };
+
+    const allCities = Object.keys(citiesData).map(city =>
+        city.charAt(0) + city.slice(1).toLowerCase()
+    );
 
     function toggleJob(job: string) {
         if (selectedJobs.includes(job)) {
@@ -73,16 +92,60 @@ export default function HireProffesionPage() {
             btn.textContent = "Locating...";
         }
         navigator.geolocation.getCurrentPosition(
-            (pos) => {
+            async (pos) => {
+                const lat = pos.coords.latitude.toFixed(5);
+                const lon = pos.coords.longitude.toFixed(5);
+
+                try {
+                    // Fetch location details using reverse geocoding
+                    const response = await fetch(
+                        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&addressdetails=1`,
+                        { headers: { 'User-Agent': 'NammaKarya App' } }
+                    );
+                    const data = await response.json();
+                    console.log("Location data:", data);
+
+                    // Get city/town name
+                    const city = data.address?.city ||
+                        data.address?.town ||
+                        data.address?.village ||
+                        data.address?.county ||
+                        data.address?.state_district ||
+                        data.address?.state ||
+                        "Unknown City";
+
+                    // Get area/locality name with priority for neighborhood and suburb
+                    const area = data.address?.neighbourhood ||
+                        data.address?.suburb ||
+                        data.address?.locality ||
+                        data.address?.quarter ||
+                        data.address?.hamlet ||
+                        data.address?.residential ||
+                        data.address?.road ||
+                        data.address?.village ||
+                        "";
+
+                    // Set city in cityTown field
+                    setCityTown(city);
+
+                    // Set area in locality field
+                    setLocality(area);
+                    setUseCurrent(true);
+
+                    console.log("Current City:", city);
+                    console.log("Current Area:", area);
+                    console.log("Full address:", data.display_name);
+                } catch (error) {
+                    console.error("Geocoding error:", error);
+                    setCityTown("Unknown City");
+                    setLocality("Unknown Area");
+                    setUseCurrent(true);
+                }
+
                 if (btn) {
                     btn.disabled = false;
                     btn.textContent = "Find current";
                 }
-                const lat = pos.coords.latitude.toFixed(5);
-                const lon = pos.coords.longitude.toFixed(5);
-                setCityTown(`Coords: ${lat}, ${lon}`);
-                setLocality("Current location (allow permission to use address)");
-                setUseCurrent(true);
             },
             (err) => {
                 if (btn) {
@@ -185,13 +248,16 @@ export default function HireProffesionPage() {
                         <div className="flex flex-wrap gap-4 mb-4">
                             <div className="flex-1 min-w-[200px]">
                                 <label htmlFor="numJobs" className="block text-sm text-gray-600 mb-1">Number of jobs</label>
-                                <select id="numJobs" name="numJobs" aria-label="Number of jobs" value={numJobs} onChange={(e) => setNumJobs(e.target.value)} className="w-full p-2.5 rounded-lg border">
-                                    <option value="">Any</option>
-                                    <option value="1">1</option>
-                                    <option value="5">Up to 5</option>
-                                    <option value="10">Up to 10</option>
-                                    <option value="50">Up to 50</option>
-                                </select>
+                                <input
+                                    id="numJobs"
+                                    name="numJobs"
+                                    type="number"
+                                    placeholder="Enter number of jobs"
+                                    value={numJobs}
+                                    onChange={(e) => setNumJobs(e.target.value)}
+                                    className="w-full p-2.5 rounded-lg border focus:ring-2 focus:ring-blue-400"
+                                    min="0"
+                                />
                             </div>
 
                             <div className="flex-1 min-w-[200px]">
@@ -287,28 +353,102 @@ export default function HireProffesionPage() {
                                 </label>
                             </div>
                             <div>
-                                <button type="button" id="locBtn" ref={locBtnRef} className="px-3 py-2 rounded-md border bg-gray-50" onClick={findCurrentLocation} title="Get current location">Find current</button>
+                                <button type="button" id="locBtn" ref={locBtnRef} className="px-3 py-2 rounded-md border bg-[#E7AD01] text-white hover:bg-[#D49E01]" onClick={findCurrentLocation} title="Get current location">Find current</button>
                             </div>
                         </div>
 
-                        <div className="mb-4">
-                            <label htmlFor="cityTown" className="block text-sm text-gray-600 mb-1">Search city / town</label>
-                            <input id="cityTown" name="cityTown" type="text" placeholder="e.g. Bengaluru, Mumbai" value={cityTown} onChange={(e) => setCityTown(e.target.value)} list="cityList" className="w-full p-2.5 rounded-lg border" />
-                            <datalist id="cityList">
-                                <option value="sullai" />
-                                <option value="Putturu" />
-                                <option value="Madikeri" />
-                                <option value="Mangaluru" />
-                                <option value="Kundapur" />
-                                <option value="Kumta" />
-                                <option value="Honnavar" />
-                                <option value="Bhatkal" />
-                            </datalist>
+                        <div className="mb-4 relative">
+                            <label
+                                htmlFor="cityTown"
+                                className="block text-sm text-gray-600 mb-1 cursor-pointer"
+                                onClick={() => setShowCitySuggestions(!showCitySuggestions)}
+                            >
+                                Search city / town
+                            </label>
+                            <input
+                                id="cityTown"
+                                name="cityTown"
+                                type="text"
+                                placeholder="e.g. Bengaluru, Mumbai, Kumta"
+                                value={cityTown}
+                                onChange={(e) => {
+                                    setCityTown(e.target.value);
+                                    setLocality(''); // Clear locality when city changes
+                                }}
+                                onFocus={() => setShowCitySuggestions(true)}
+                                className="w-full p-2.5 rounded-lg border focus:border-[#E7AD01] focus:ring-2 focus:ring-[#E7AD01] focus:ring-opacity-50"
+                            />
+                            {showCitySuggestions && (
+                                <div className="absolute top-full left-0 right-0 bg-white border border-gray-300 rounded-lg shadow-lg max-h-48 overflow-y-auto z-10 mt-1">
+                                    {allCities
+                                        .filter(city => city.toLowerCase().includes(cityTown.toLowerCase()))
+                                        .map((city) => (
+                                            <div
+                                                key={city}
+                                                onClick={() => {
+                                                    setCityTown(city);
+                                                    setShowCitySuggestions(false);
+                                                    setLocality(''); // Clear locality when city is selected
+                                                }}
+                                                className="px-3 py-2 hover:bg-gray-100 cursor-pointer text-sm border-b border-gray-100 last:border-b-0"
+                                            >
+                                                {city}
+                                            </div>
+                                        ))}
+                                    {allCities.filter(city => city.toLowerCase().includes(cityTown.toLowerCase())).length === 0 && (
+                                        <div className="px-3 py-2 text-sm text-gray-500">No matching cities found</div>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
-                        <div className="mb-4">
-                            <label htmlFor="locality" className="block text-sm text-gray-600 mb-1">Search locality / area</label>
-                            <input id="locality" name="locality" type="text" placeholder="e.g. Jayanagar, Andheri East" value={locality} onChange={(e) => setLocality(e.target.value)} className="w-full p-2.5 rounded-lg border" />
+                        <div className="mb-4 relative">
+                            <label
+                                htmlFor="locality"
+                                className="block text-sm text-gray-600 mb-1 cursor-pointer"
+                                onClick={() => {
+                                    if (cityTown && citiesData[cityTown.toUpperCase()]) {
+                                        setShowLocalitySuggestions(!showLocalitySuggestions);
+                                    }
+                                }}
+                            >
+                                Search locality / area
+                            </label>
+                            <input
+                                id="locality"
+                                name="locality"
+                                type="text"
+                                placeholder={cityTown ? `e.g. localities in ${cityTown}` : "Select a city first"}
+                                value={locality}
+                                onChange={(e) => setLocality(e.target.value)}
+                                onFocus={() => {
+                                    if (cityTown && citiesData[cityTown.toUpperCase()]) {
+                                        setShowLocalitySuggestions(true);
+                                    }
+                                }}
+                                className="w-full p-2.5 rounded-lg border focus:border-[#E7AD01] focus:ring-2 focus:ring-[#E7AD01] focus:ring-opacity-50"
+                            />
+                            {showLocalitySuggestions && cityTown && citiesData[cityTown.toUpperCase()] && (
+                                <div className="absolute top-full left-0 right-0 bg-white border border-gray-300 rounded-lg shadow-lg max-h-48 overflow-y-auto z-10 mt-1">
+                                    {citiesData[cityTown.toUpperCase()]
+                                        .filter(loc => loc.toLowerCase().includes(locality.toLowerCase()))
+                                        .map((loc) => (
+                                            <div
+                                                key={loc}
+                                                onClick={() => {
+                                                    setLocality(loc);
+                                                    setShowLocalitySuggestions(false);
+                                                }}
+                                                className="px-3 py-2 hover:bg-gray-100 cursor-pointer text-sm border-b border-gray-100 last:border-b-0"
+                                            >
+                                                {loc}
+                                            </div>
+                                        ))}
+                                    {citiesData[cityTown.toUpperCase()].filter(loc => loc.toLowerCase().includes(locality.toLowerCase())).length === 0 && (
+                                        <div className="px-3 py-2 text-sm text-gray-500">No matching localities found</div>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
                         <div className="flex justify-end gap-3 mt-4">

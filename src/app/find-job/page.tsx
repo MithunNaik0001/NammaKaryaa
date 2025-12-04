@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { db, auth } from '@/lib/firebase';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, getDocs, query, where, addDoc, serverTimestamp } from 'firebase/firestore';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
     MdPerson,
@@ -19,6 +19,7 @@ import {
     MdError,
     MdCheckCircle
 } from 'react-icons/md';
+import { FaWhatsapp } from 'react-icons/fa';
 
 // Types for job seeker data
 interface SeekerProfessional {
@@ -59,6 +60,8 @@ interface SeekerRequirement {
     experience?: string[]; // Array like ["Less than 1 year"]
     minimumEducation?: string[]; // Array like ["12th"]
     preferredGender?: string; // "Male", "Female", etc.
+    phoneNumber?: string; // Phone number for calls
+    whatsappNumber?: string; // WhatsApp number for chat
     upiId?: string;
     // Legacy fields for backward compatibility
     seekerName?: string;
@@ -82,6 +85,9 @@ interface JobSeekerData {
     professional?: SeekerProfessional; // Professional profile data
     requirement?: SeekerRequirement; // Job requirement data
     hasRequirement: boolean; // Whether this user has submitted job requirements
+    averageRating: number; // Average rating (0-5)
+    totalRatings: number; // Total number of ratings received
+    ratingPercentage: number; // Rating as percentage (0-100)
 }
 
 export default function FindJobPage() {
@@ -96,17 +102,68 @@ export default function FindJobPage() {
     const [locationFilter, setLocationFilter] = useState('');
     const [professionFilter, setProfessionFilter] = useState('');
     const [filterHasRequirement, setFilterHasRequirement] = useState<'all' | 'with-requirement' | 'without-requirement'>('all');
+    const [seekerRatings, setSeekerRatings] = useState<Map<string, { average: number; total: number; percentage: number }>>(new Map());
     const [showDebug, setShowDebug] = useState(false);
     const [expandedCards, setExpandedCards] = useState<Set<string>>(new Set());
+    const [showRatingModal, setShowRatingModal] = useState(false);
+    const [selectedSeekerForRating, setSelectedSeekerForRating] = useState<JobSeekerData | null>(null);
+    const [ratingValue, setRatingValue] = useState(0);
+    const [ratingComment, setRatingComment] = useState('');
+    const [submittingRating, setSubmittingRating] = useState(false);
 
     const toggleCardExpansion = (userId: string) => {
+        console.log('🔄 Toggling card:', userId);
         const newExpanded = new Set(expandedCards);
         if (newExpanded.has(userId)) {
             newExpanded.delete(userId);
+            console.log('✅ Collapsed card:', userId);
         } else {
             newExpanded.add(userId);
+            console.log('✅ Expanded card:', userId);
         }
+        console.log('📋 Currently expanded cards:', Array.from(newExpanded));
         setExpandedCards(newExpanded);
+    };
+
+    // Submit rating for a seeker
+    const submitRating = async () => {
+        if (!user) {
+            alert('You must be logged in to rate seekers.');
+            return;
+        }
+        if (!selectedSeekerForRating || ratingValue === 0) {
+            alert('Please select a star rating.');
+            return;
+        }
+
+        setSubmittingRating(true);
+        try {
+            const seekerId = selectedSeekerForRating.professional?.createdBy || selectedSeekerForRating.professional?.id;
+
+            await addDoc(collection(db, 'ratings'), {
+                seekerId: seekerId,
+                hirerId: user.uid,
+                rating: ratingValue,
+                comment: ratingComment.trim(),
+                seekerName: getName(selectedSeekerForRating.professional),
+                seekerProfession: getProfession(selectedSeekerForRating.professional),
+                createdAt: serverTimestamp()
+            });
+
+            alert('Rating submitted successfully!');
+            setShowRatingModal(false);
+            setRatingValue(0);
+            setRatingComment('');
+            setSelectedSeekerForRating(null);
+
+            // Refresh data to show updated rating
+            fetchJobSeekers();
+        } catch (error) {
+            console.error('Error submitting rating:', error);
+            alert('Failed to submit rating. Please try again.');
+        } finally {
+            setSubmittingRating(false);
+        }
     };
 
     // Helper functions to get values from different field names
@@ -210,6 +267,9 @@ export default function FindJobPage() {
             setProfessionals(professionalsData);
             setRequirements(requirementsData);
 
+            // Fetch ratings for all seekers
+            await fetchAllRatings(professionalsData);
+
             // Combine data
             const combined = combineJobSeekerData(professionalsData, requirementsData);
             console.log('🔗 Combined seekers:', combined.length);
@@ -221,6 +281,45 @@ export default function FindJobPage() {
             setError('Failed to load job seeker data. Please try again.');
         } finally {
             setLoading(false);
+        }
+    };
+
+    // Fetch ratings for all seekers
+    const fetchAllRatings = async (professionalsData: SeekerProfessional[]) => {
+        try {
+            const ratingsMap = new Map<string, { average: number; total: number; percentage: number }>();
+
+            for (const prof of professionalsData) {
+                const seekerId = prof.createdBy || prof.id;
+
+                // Fetch ratings for this seeker
+                const ratingsRef = collection(db, 'ratings');
+                const q = query(ratingsRef, where('seekerId', '==', seekerId));
+                const ratingsSnapshot = await getDocs(q);
+
+                if (!ratingsSnapshot.empty) {
+                    let totalRating = 0;
+                    let count = 0;
+
+                    ratingsSnapshot.forEach((doc) => {
+                        const data = doc.data();
+                        if (data.rating && typeof data.rating === 'number') {
+                            totalRating += data.rating;
+                            count++;
+                        }
+                    });
+
+                    if (count > 0) {
+                        const average = totalRating / count;
+                        const percentage = (average / 5) * 100; // Convert to percentage
+                        ratingsMap.set(seekerId, { average, total: count, percentage });
+                    }
+                }
+            }
+
+            setSeekerRatings(ratingsMap);
+        } catch (error) {
+            console.error('Error fetching ratings:', error);
         }
     };
 
@@ -239,18 +338,22 @@ export default function FindJobPage() {
         });
 
         // Map professionals and attach their requirements if they exist
-        const combined: JobSeekerData[] = professionalsData.map(prof => {
+        const combined: JobSeekerData[] = professionalsData.map((prof, index) => {
             // Try matching with createdBy first (most common), then document ID
             const userId = prof.createdBy || prof.id;
             const requirement = requirementsByUserId.get(userId);
+            const ratingData = seekerRatings.get(userId) || { average: 0, total: 0, percentage: 0 };
 
             console.log('🔗 Matching professional - ID:', prof.id, '| createdBy:', prof.createdBy, '| Has requirement:', !!requirement);
 
             return {
-                userId: userId,
+                userId: `${prof.id}-${index}`, // Use document ID + index as unique identifier for each card
                 professional: prof,
                 requirement: requirement,
-                hasRequirement: !!requirement
+                hasRequirement: !!requirement,
+                averageRating: ratingData.average,
+                totalRatings: ratingData.total,
+                ratingPercentage: ratingData.percentage
             };
         });
 
@@ -335,21 +438,38 @@ export default function FindJobPage() {
     const renderSeekerCard = (seeker: JobSeekerData) => {
         const prof = seeker.professional;
         const req = seeker.requirement;
+
+        // Use seeker.userId which is now the unique identifier (prof.id-index)
         const isExpanded = expandedCards.has(seeker.userId);
+        console.log('🎴 Rendering card:', seeker.userId, '| Expanded:', isExpanded);
 
         if (!prof) return null; // Skip if no professional profile
 
-        // Use a composite key to ensure uniqueness
-        const uniqueKey = `${seeker.userId}-${prof.id || seeker.requirement?.id || 'unknown'}`;
         return (
-            <div key={uniqueKey} className="bg-white rounded-2xl shadow-lg hover:shadow-xl transition-shadow border-2 border-[#F1B902] overflow-hidden">
+            <div key={seeker.userId} className="bg-white rounded-2xl shadow-lg hover:shadow-xl transition-shadow border-2 border-[#F1B902] overflow-hidden">
                 {/* Top Banner with Jobs */}
                 <div className="bg-gradient-to-r from-[#F1B902] to-[#E7AD01] px-6 py-4">
-                    <div className="flex items-center justify-center text-white">
-                        <div className="text-center">
+                    <div className="flex items-center justify-between text-white">
+                        <div className="text-center flex-1">
                             <p className="text-xs font-medium opacity-90 uppercase tracking-wide mb-1">Available for Jobs</p>
                             <h3 className="text-3xl font-bold drop-shadow-sm">{getProfession(prof)}</h3>
                         </div>
+                        {/* Rating Display */}
+                        {seeker.totalRatings > 0 && (
+                            <div className="flex flex-col items-end ml-4">
+                                <div className="flex items-center gap-1 mb-1">
+                                    {[1, 2, 3, 4, 5].map((star) => (
+                                        <MdStar
+                                            key={star}
+                                            className={`text-2xl ${star <= Math.round(seeker.averageRating) ? 'text-white' : 'text-white/30'}`}
+                                        />
+                                    ))}
+                                </div>
+                                <div className="text-xs opacity-90">
+                                    {seeker.ratingPercentage.toFixed(0)}% • {seeker.totalRatings} rating{seeker.totalRatings > 1 ? 's' : ''}
+                                </div>
+                            </div>
+                        )}
                     </div>
                     {isExpanded && seeker.hasRequirement && req && req.desiredJobTitle && (
                         <div className="mt-3 pt-3 border-t border-white border-opacity-30">
@@ -451,7 +571,7 @@ export default function FindJobPage() {
                                 </div>
                                 <div className="flex flex-col gap-2 items-end">
                                     <span className="bg-green-100 text-green-800 px-3 py-1 rounded-full text-sm font-medium">
-                                        Seeker-Proffessian
+                                        Seeker-Professional
                                     </span>
                                     {seeker.hasRequirement && (
                                         <span className="bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm font-medium">
@@ -465,7 +585,7 @@ export default function FindJobPage() {
                             <div className="border-l-4 border-[#F1B902] pl-4 mb-4 bg-gray-50 -ml-6 pl-10 pr-6 py-4">
                                 <h4 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
                                     <MdWork className="text-[#F1B902]" />
-                                    Seeker-Proffessian Data
+                                    Seeker-Professional Data
                                 </h4>
 
                                 {/* Selected Jobs/Profession */}
@@ -619,27 +739,43 @@ export default function FindJobPage() {
                             )}
 
                             {/* Contact Actions */}
-                            <div className="flex gap-3 mt-4">
-                                {prof.phoneNumber && (
+                            <div className="flex gap-3 mt-4 flex-wrap">
+                                {seeker.requirement?.phoneNumber && (
                                     <a
-                                        href={`tel:${prof.phoneNumber}`}
+                                        href={`tel:${seeker.requirement.phoneNumber}`}
                                         className="flex items-center gap-2 px-4 py-2 border border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50 transition-colors"
                                     >
                                         <MdPhone />
                                         <span className="text-sm">Call</span>
                                     </a>
                                 )}
-                                {prof.email && (
-                                    <a
-                                        href={`mailto:${prof.email}`}
-                                        className="flex items-center gap-2 px-4 py-2 border border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50 transition-colors"
+                                {seeker.requirement?.whatsappNumber && (
+                                    <button
+                                        className="flex items-center gap-2 px-4 py-2 bg-[#25D366] rounded-xl text-white hover:bg-[#1da851] transition-colors font-semibold shadow-md"
+                                        onClick={() => {
+                                            // Open WhatsApp chat with the job seeker
+                                            const whatsappNum = seeker.requirement?.whatsappNumber?.replace(/[^0-9]/g, '') || '';
+                                            const message = encodeURIComponent(`Hi, Now you are interested in the ${getProfession(prof)} position? I found your profile on NammaKarya.`);
+                                            const whatsappUrl = `https://wa.me/91${whatsappNum}?text=${message}`;
+                                            window.open(whatsappUrl, '_blank');
+                                        }}
                                     >
-                                        <MdEmail />
-                                        <span className="text-sm">Email</span>
-                                    </a>
+                                        <FaWhatsapp className="text-xl" />
+                                        <span className="text-sm">WhatsApp</span>
+                                    </button>
                                 )}
-                                <button className="flex-1 bg-gradient-to-r from-[#F1B902] to-[#E7AD01] text-white py-2 px-4 rounded-xl font-semibold hover:opacity-90 transition-opacity text-sm">
-                                    Candidate Requirement
+                                {/* Rate Button */}
+                                <button
+                                    className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-yellow-400 to-yellow-500 rounded-xl text-white hover:from-yellow-500 hover:to-yellow-600 transition-colors font-semibold shadow-md"
+                                    onClick={() => {
+                                        setSelectedSeekerForRating(seeker);
+                                        setShowRatingModal(true);
+                                        setRatingValue(0);
+                                        setRatingComment('');
+                                    }}
+                                >
+                                    <MdStar className="text-xl" />
+                                    <span className="text-sm">Rate Seeker</span>
                                 </button>
                             </div>
                         </>
@@ -784,7 +920,7 @@ export default function FindJobPage() {
                             <MdPerson className="text-3xl" />
                             <div>
                                 <h3 className="text-2xl font-bold">{professionals.length}</h3>
-                                <p className="opacity-90">Seeker-Proffessian</p>
+                                <p className="opacity-90">Seeker-Professional</p>
                             </div>
                         </div>
                     </div>
@@ -856,6 +992,80 @@ export default function FindJobPage() {
                     </div>
                 )}
             </div>
+
+            {/* Rating Modal */}
+            {showRatingModal && selectedSeekerForRating && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+                    <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6">
+                        <h3 className="text-2xl font-bold text-gray-900 mb-4">Rate Job Seeker</h3>
+
+                        <div className="mb-4">
+                            <p className="text-gray-700 font-semibold">{getName(selectedSeekerForRating.professional)}</p>
+                            <p className="text-sm text-gray-500">{getProfession(selectedSeekerForRating.professional)}</p>
+                        </div>
+
+                        {/* Star Rating */}
+                        <div className="mb-6">
+                            <p className="text-sm font-semibold text-gray-700 mb-2">Rate their performance:</p>
+                            <div className="flex gap-2 justify-center">
+                                {[1, 2, 3, 4, 5].map((star) => (
+                                    <button
+                                        key={star}
+                                        onClick={() => setRatingValue(star)}
+                                        className="transition-transform hover:scale-110"
+                                    >
+                                        <MdStar
+                                            className={`text-5xl ${star <= ratingValue ? 'text-yellow-400' : 'text-gray-300'}`}
+                                        />
+                                    </button>
+                                ))}
+                            </div>
+                            {ratingValue > 0 && (
+                                <p className="text-center mt-2 text-sm font-semibold text-gray-700">
+                                    {ratingValue} Star{ratingValue > 1 ? 's' : ''} ({((ratingValue / 5) * 100).toFixed(0)}%)
+                                </p>
+                            )}
+                        </div>
+
+                        {/* Comment */}
+                        <div className="mb-6">
+                            <label className="block text-sm font-semibold text-gray-700 mb-2">
+                                Comment (Optional)
+                            </label>
+                            <textarea
+                                value={ratingComment}
+                                onChange={(e) => setRatingComment(e.target.value)}
+                                placeholder="Share your experience with this job seeker..."
+                                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-400 focus:border-transparent resize-none"
+                                rows={3}
+                            />
+                        </div>
+
+                        {/* Buttons */}
+                        <div className="flex gap-3">
+                            <button
+                                onClick={() => {
+                                    setShowRatingModal(false);
+                                    setRatingValue(0);
+                                    setRatingComment('');
+                                    setSelectedSeekerForRating(null);
+                                }}
+                                className="flex-1 px-4 py-2 border border-gray-300 rounded-xl text-gray-700 hover:bg-gray-50 transition-colors font-semibold"
+                                disabled={submittingRating}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={submitRating}
+                                disabled={submittingRating || ratingValue === 0}
+                                className="flex-1 px-4 py-2 bg-gradient-to-r from-yellow-400 to-yellow-500 rounded-xl text-white hover:from-yellow-500 hover:to-yellow-600 transition-colors font-semibold shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {submittingRating ? 'Submitting...' : 'Submit Rating'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

@@ -229,11 +229,12 @@ export default function HireDashboardPage() {
             try {
                 const q = query(
                     collection(db, "notifications"),
-                    where("recipientId", "==", user.uid),
-                    where("read", "==", false)
+                    where("recipientId", "==", user.uid)
                 );
                 const snapshot = await getDocs(q);
-                setUnreadCount(snapshot.size);
+                // Filter unread notifications in memory instead of in query
+                const unreadDocs = snapshot.docs.filter(doc => doc.data().read === false);
+                setUnreadCount(unreadDocs.length);
             } catch (err) {
                 console.error("Error fetching notifications:", err);
             }
@@ -301,65 +302,85 @@ export default function HireDashboardPage() {
     return (
         <div>
             <style>{`
-				:root{--color-primary:#34d399;--color-secondary:#0f172a;--color-bg-light:#f8fafc;--color-card-bg:#ffffff;--color-text-subtle:#64748b;--color-gray-border:#e2e8f0;--color-stat-1:#dcfce7;--color-stat-2:#fffbeb;--color-stat-3:#fef2f2;--color-stat-4:#f0fdf4;--color-stat-icon-1:#84cc16;--color-stat-icon-2:#fbbf24;--color-stat-icon-3:#f43f5e;--color-stat-icon-4:#22c55e}
-				*{box-sizing:border-box;margin:0;padding:0}
-				body{font-family:Arial,sans-serif;background-color:var(--color-bg-light);color:var(--color-secondary)}
-				.icon{display:inline-flex;justify-content:center;align-items:center;font-size:1.2rem;font-weight:bold;border-radius:50%;width:40px;height:40px}
-				.icon-sm{width:30px;height:30px;font-size:.8rem}
-				.dashboard-container{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
-				.sidebar{background-color:var(--color-card-bg);padding:20px;border-right:1px solid var(--color-gray-border);display:flex;flex-direction:column}
-				.logo{font-size:1.5rem;font-weight:700;margin-bottom:30px;color:var(--color-secondary);display:flex;align-items:center}
-				.logo-dot{width:10px;height:10px;background-color:var(--color-primary);border-radius:50%;margin-right:5px}
-				.user-profile{display:flex;align-items:center;margin-bottom:30px}
-				.user-profile img{width:45px;height:45px;border-radius:50%;margin-right:10px}
-				.user-profile-info span{display:block;font-size:.9rem;color:var(--color-text-subtle)}
-				.nav-link{display:flex;align-items:center;padding:12px 15px;margin:5px 0;border-radius:8px;color:var(--color-secondary);text-decoration:none;transition:background-color .2s}
-				.nav-link:hover{background-color:var(--color-bg-light)}
-				.nav-link.active{background-color:var(--color-primary);color:white;font-weight:600}
-				.nav-icon{margin-right:15px;font-size:1.1rem;color:var(--color-text-subtle);width:20px;text-align:center}
-				.profile-complete{margin-top:auto;padding-top:20px;font-size:.85rem;color:var(--color-text-subtle)}
-				.progress-bar-container{height:8px;background-color:var(--color-gray-border);border-radius:4px;margin-top:5px}
-				.progress-bar{width:87%;height:100%;background-color:var(--color-primary);border-radius:4px}
-				.logout{margin-top:20px;color:var(--color-text-subtle);text-decoration:none;display:flex;align-items:center;font-size:.9rem}
-				.main-content{padding:30px}
-				.top-header{display:flex;justify-content:space-between;align-items:center;padding-bottom:20px}
-				.nav-links{display:flex}
-				.nav-links a{text-decoration:none;color:var(--color-secondary);margin-right:25px;font-weight:500}
-				.nav-links a:hover{color:var(--color-primary)}
-				.search-area{display:flex;align-items:center}
-				.search-input{padding:10px 15px;border:1px solid var(--color-gray-border);border-radius:8px;margin-right:15px;width:250px}
-				.notification-bell{position:relative;margin-right:15px;cursor:pointer;background:none;border:none;font-size:1.5rem;padding:8px;border-radius:50%;transition:background-color .2s}
-				.notification-bell:hover{background-color:var(--color-bg-light)}
-				.notification-badge{position:absolute;top:5px;right:5px;background-color:#ef4444;color:white;font-size:0.7rem;font-weight:700;padding:2px 6px;border-radius:10px;min-width:18px;text-align:center}
-				.post-job-btn{background-color:var(--color-primary);color:white;padding:10px 20px;border:none;border-radius:8px;cursor:pointer;font-weight:600;display:flex;align-items:center}
-				.post-job-btn::before{content:'+';font-size:1.2rem;margin-right:5px}
-				.dashboard-body h2{font-size:1.8rem;margin-bottom:20px}
-				.stats-grid{display:flex;gap:20px;margin-bottom:30px}
-				.stat-card{background-color:var(--color-card-bg);padding:20px;border-radius:12px;flex:1;box-shadow:0 4px 6px -1px rgba(0,0,0,.05);display:flex;flex-direction:column;justify-content:space-between;min-height:120px}
-				.stat-number{font-size:2rem;font-weight:700;color:var(--color-secondary);margin-bottom:5px}
-				.stat-icon{background-color:var(--color-stat-1);color:var(--color-stat-icon-1);float:right}
-				.panels-grid{display:grid;grid-template-columns:2fr 1.2fr;gap:20px}
-				.job-views-panel{background-color:var(--color-card-bg);padding:20px;border-radius:12px;box-shadow:0 4px 6px -1px rgba(0,0,0,.05)}
-				.job-views-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
-				.time-tabs{margin:20px 0;border-bottom:1px solid var(--color-gray-border);padding-bottom:5px;display:flex;font-size:.9rem}
-				.time-tabs button{background:none;border:none;padding:5px 15px;margin-right:5px;cursor:pointer;color:var(--color-text-subtle);font-weight:500;border-radius:6px 6px 0 0}
-				.time-tabs button.active{background-color:var(--color-bg-light);border-bottom:2px solid var(--color-primary);color:var(--color-primary)}
-				.chart-area{height:250px;position:relative;background:linear-gradient(to top,var(--color-bg-light) 1px,transparent 1px);background-size:100% 50px;display:flex;align-items:flex-end;justify-content:space-around;padding-bottom:20px;padding-left:40px}
-				.chart-y-axis{position:absolute;left:0;top:0;height:100%;width:40px;font-size:.75rem;color:var(--color-text-subtle);display:flex;flex-direction:column;justify-content:space-between;padding:10px 5px;text-align:right}
-				.chart-x-axis{display:flex;justify-content:space-between;width:100%;position:absolute;bottom:0;padding:0 5%;font-size:.8rem;color:var(--color-text-subtle);padding-left:40px}
-				.chart-line-placeholder{position:absolute;width:85%;height:150px;bottom:20px;left:5%;background:linear-gradient(135deg,transparent 0%,transparent 10%,rgba(52,211,153,.3) 10%,rgba(52,211,153,.3) 25%,transparent 25%,transparent 35%,rgba(52,211,153,.3) 35%,rgba(52,211,153,.3) 50%,transparent 50%,transparent 60%,rgba(52,211,153,.3) 60%,rgba(52,211,153,.3) 75%,transparent 75%,transparent 85%,rgba(52,211,153,.3) 85%,rgba(52,211,153,.3) 100%);border:2px solid var(--color-primary);border-top-left-radius:5px;border-top-right-radius:5px;opacity:.7;clip-path:polygon(0 100%,10% 70%,25% 90%,35% 50%,50% 75%,60% 40%,75% 65%,85% 55%,100% 80%,100% 100%,0 100%)}
-				.posted-job-panel{background-color:var(--color-card-bg);padding:20px;border-radius:12px;box-shadow:0 4px 6px -1px rgba(0,0,0,.05)}
-				.job-item{display:flex;align-items:center;justify-content:space-between;padding:15px 0;border-bottom:1px solid var(--color-gray-border)}
-				.job-details{display:flex;align-items:center}
-				.company-logo{width:40px;height:40px;border-radius:50%;background-color:var(--color-bg-light);margin-right:15px;display:flex;justify-content:center;align-items:center;font-weight:700;font-size:1.2rem;color:var(--color-text-subtle)}
-				.company-logo-a{background-color:#f7f7f7;color:#000;font-size:1.5rem}
-				.company-logo-p{background-color:#e0f2fe;color:#0ea5e9;font-size:1.5rem}
-				.company-logo-o{background-color:#fff7ed;color:#f97316;font-size:1.5rem}
-				.company-logo-a-red{background-color:#fee2e2;color:#ef4444;font-size:1.5rem}
-				.company-logo-d{background-color:#f0fdf4;color:#22c55e;font-size:1.5rem}
-				.job-title{font-weight:600;color:var(--color-secondary)}
-				.job-meta{font-size:.85rem;color:var(--color-text-subtle)}
-			`}</style>
+                :root{--color-primary:#34d399;--color-secondary:#0f172a;--color-bg-light:#f8fafc;--color-card-bg:#ffffff;--color-text-subtle:#64748b;--color-gray-border:#e2e8f0;--color-stat-1:#dcfce7;--color-stat-2:#fffbeb;--color-stat-3:#fef2f2;--color-stat-4:#f0fdf4;--color-stat-icon-1:#84cc16;--color-stat-icon-2:#fbbf24;--color-stat-icon-3:#f43f5e;--color-stat-icon-4:#22c55e}
+                *{box-sizing:border-box;margin:0;padding:0}
+                html,body{height:100%;width:100%!important;overflow-x:hidden;margin:0!important;padding:0!important}
+                body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background-color:var(--color-bg-light);color:var(--color-secondary);font-size:15px;line-height:1.6}
+                .icon{display:inline-flex;justify-content:center;align-items:center;font-size:1.25rem;font-weight:bold;border-radius:50%;width:42px;height:42px}
+                .icon-sm{width:30px;height:30px;font-size:.85rem}
+                .dashboard-container{display:grid;grid-template-columns:250px 1fr;min-height:100vh;width:100vw!important;max-width:100%!important;overflow-x:hidden}
+                .sidebar{background-color:var(--color-card-bg);padding:20px;border-right:1px solid var(--color-gray-border);display:flex;flex-direction:column;min-height:100vh;position:sticky;top:0;left:0;width:250px!important}
+                .logo{font-size:1.5rem;font-weight:700;margin-bottom:30px;color:var(--color-secondary);display:flex;align-items:center}
+                .logo-dot{width:10px;height:10px;background-color:var(--color-primary);border-radius:50%;margin-right:5px}
+                .user-profile{display:flex;align-items:center;margin-bottom:30px}
+                .user-profile img{width:45px;height:45px;border-radius:50%;margin-right:10px;object-fit:cover}
+                .user-profile-info span{display:block;font-size:.9rem;color:var(--color-text-subtle)}
+                .nav-link{display:flex;align-items:center;padding:12px 15px;margin:5px 0;border-radius:8px;color:var(--color-secondary);text-decoration:none;transition:all .2s ease;font-size:.95rem}
+                .nav-link:hover{background-color:var(--color-bg-light);transform:translateX(2px)}
+                .nav-link.active{background-color:var(--color-primary);color:white;font-weight:600}
+                .nav-icon{margin-right:15px;font-size:1.15rem;color:var(--color-text-subtle);width:22px;text-align:center}
+                .profile-complete{margin-top:auto;padding-top:20px;font-size:.85rem;color:var(--color-text-subtle)}
+                .progress-bar-container{height:8px;background-color:var(--color-gray-border);border-radius:4px;margin-top:8px;overflow:hidden}
+                .progress-bar{width:87%;height:100%;background:linear-gradient(90deg,var(--color-primary),#10b981);border-radius:4px;transition:width .3s ease}
+                .logout{margin-top:20px;color:var(--color-text-subtle);text-decoration:none;display:flex;align-items:center;font-size:.9rem;transition:color .2s}
+                .logout:hover{color:var(--color-secondary)}
+                .main-content{padding:25px 35px;width:100%!important;max-width:100%!important;margin:0!important;min-height:100vh;background-color:var(--color-bg-light);flex:1}
+                .top-header{display:flex;justify-content:space-between;align-items:center;padding-bottom:25px;margin-bottom:5px}
+                .nav-links{display:flex;gap:5px}
+                .nav-links a{text-decoration:none;color:var(--color-secondary);padding:8px 16px;font-weight:500;border-radius:6px;transition:all .2s;font-size:.95rem}
+                .nav-links a:hover{color:var(--color-primary);background-color:rgba(52,211,153,.1)}
+                .search-area{display:flex;align-items:center;gap:12px}
+                .search-input{padding:10px 15px;border:1px solid var(--color-gray-border);border-radius:8px;width:250px;font-size:.95rem;transition:border-color .2s}
+                .search-input:focus{outline:none;border-color:var(--color-primary)}
+                .notification-bell{position:relative;cursor:pointer;background:none;border:none;font-size:1.5rem;padding:10px;border-radius:50%;transition:all .2s}
+                .notification-bell:hover{background-color:var(--color-bg-light)}
+                .notification-bell.big-bell{padding:12px;font-size:1.8rem;min-width:50px;min-height:50px;display:flex;align-items:center;justify-content:center}
+                .notification-badge{position:absolute;top:8px;right:8px;background-color:#ef4444;color:white;font-size:0.7rem;font-weight:700;padding:3px 6px;border-radius:10px;min-width:18px;text-align:center;box-shadow:0 2px 4px rgba(239,68,68,.3)}
+                .post-job-btn{background:linear-gradient(135deg,var(--color-primary),#10b981);color:white;padding:11px 24px;border:none;border-radius:8px;cursor:pointer;font-weight:600;display:flex;align-items:center;font-size:1rem;transition:all .2s;box-shadow:0 2px 8px rgba(52,211,153,.25)}
+                .post-job-btn:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(52,211,153,.35)}
+                .dashboard-body h2{font-size:1.75rem;margin-bottom:24px;font-weight:700;color:var(--color-secondary);letter-spacing:-.02em}
+                .stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-bottom:28px}
+                .stat-card{background-color:var(--color-card-bg);padding:22px 20px;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);display:flex;flex-direction:column;justify-content:space-between;min-height:125px;transition:all .2s;border:1px solid transparent}
+                .stat-card:hover{transform:translateY(-2px);box-shadow:0 4px 16px rgba(0,0,0,.1);border-color:var(--color-primary)}
+                .stat-content{font-size:.95rem;color:var(--color-text-subtle);font-weight:500}
+                .stat-number{font-size:2rem;font-weight:800;color:var(--color-secondary);margin-bottom:6px;line-height:1.2}
+                .stat-icon{background-color:var(--color-stat-1);color:var(--color-stat-icon-1);float:right;width:42px;height:42px;font-size:1.2rem}
+                .panels-grid{display:grid;grid-template-columns:1.8fr 1fr;gap:22px;margin-bottom:30px}
+                .job-views-panel{background-color:var(--color-card-bg);padding:24px 22px;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);border:1px solid var(--color-gray-border)}
+                .job-views-panel h3{font-size:1.15rem;font-weight:700;color:var(--color-secondary);margin-bottom:18px}
+                .job-views-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+                .job-views-header select{padding:8px 12px;border:1px solid var(--color-gray-border);border-radius:6px;font-size:.9rem;background-color:white;cursor:pointer;min-width:200px}
+                .time-tabs{margin:18px 0 0 0;border-bottom:1px solid var(--color-gray-border);padding-bottom:0;display:flex;gap:4px;font-size:.9rem}
+                .time-tabs button{background:none;border:none;padding:8px 16px;cursor:pointer;color:var(--color-text-subtle);font-weight:600;border-radius:6px 6px 0 0;transition:all .2s;position:relative}
+                .time-tabs button:hover{color:var(--color-secondary);background-color:var(--color-bg-light)}
+                .time-tabs button.active{color:var(--color-primary);background-color:rgba(52,211,153,.08)}
+                .time-tabs button.active::after{content:'';position:absolute;bottom:0;left:0;right:0;height:2px;background-color:var(--color-primary)}
+                .chart-area{height:240px;position:relative;background:linear-gradient(to top,var(--color-bg-light) 1px,transparent 1px);background-size:100% 48px;display:flex;align-items:flex-end;justify-content:space-around;padding-bottom:22px;padding-left:45px;margin-top:20px}
+                .chart-y-axis{position:absolute;left:0;top:0;height:100%;width:45px;font-size:.8rem;color:var(--color-text-subtle);display:flex;flex-direction:column;justify-content:space-between;padding:12px 6px;text-align:right;font-weight:500}
+                .chart-x-axis{display:flex;justify-content:space-between;width:100%;position:absolute;bottom:0;padding:0 5%;font-size:.85rem;color:var(--color-text-subtle);padding-left:45px;font-weight:500}
+                .posted-job-panel{background-color:var(--color-card-bg);padding:24px 22px;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);border:1px solid var(--color-gray-border);max-height:500px;overflow-y:auto}
+                .posted-job-panel h3{font-size:1.15rem;font-weight:700;color:var(--color-secondary);margin-bottom:18px;display:flex;align-items:center;gap:12px}
+                .posted-job-panel h3 button{font-size:.85rem;padding:6px 12px;border-radius:6px;border:1px solid var(--color-gray-border);background:white;cursor:pointer;transition:all .2s;font-weight:500}
+                .posted-job-panel h3 button:hover{background-color:var(--color-bg-light);border-color:var(--color-primary);color:var(--color-primary)}
+                .job-item{display:flex;align-items:center;justify-content:space-between;padding:16px 0;border-bottom:1px solid var(--color-gray-border);transition:background-color .2s}
+                .job-item:hover{background-color:rgba(52,211,153,.03);margin:0 -12px;padding:16px 12px;border-radius:8px}
+                .job-item:last-child{border-bottom:none}
+                .job-details{display:flex;align-items:center}
+                .company-logo{width:44px;height:44px;border-radius:50%;background-color:var(--color-bg-light);margin-right:14px;display:flex;justify-content:center;align-items:center;font-weight:800;font-size:1.3rem;color:var(--color-text-subtle);flex-shrink:0}
+                .company-logo-a{background-color:#f7f7f7;color:#000}
+                .company-logo-p{background-color:#e0f2fe;color:#0ea5e9}
+                .company-logo-o{background-color:#fff7ed;color:#f97316}
+                .company-logo-a-red{background-color:#fee2e2;color:#ef4444}
+                .company-logo-d{background-color:#f0fdf4;color:#22c55e}
+                .job-title{font-weight:700;color:var(--color-secondary);font-size:1rem;margin-bottom:3px;line-height:1.3}
+                .job-meta{font-size:.88rem;color:var(--color-text-subtle);line-height:1.4}
+                .job-item button{background:none;border:none;cursor:pointer;color:var(--color-text-subtle);font-size:1.4rem;padding:6px;border-radius:6px;transition:all .2s}
+                .job-item button:hover{background-color:var(--color-bg-light);color:var(--color-secondary)}
+                @media (max-width: 1400px){
+                    .stats-grid{grid-template-columns:repeat(2,1fr);gap:18px}
+                    .panels-grid{grid-template-columns:1fr;gap:20px}
+                }
+            `}</style>
 
             <div>
                 <main className="main-content">
@@ -368,19 +389,32 @@ export default function HireDashboardPage() {
 
                         </nav>
                         <div className="search-area">
-                            <div style={{ position: 'relative', marginRight: 15 }}>
-                                <MdSearch style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-subtle)', fontSize: '1.2rem' }} />
-                                <input className="search-input" placeholder="Search here..." style={{ paddingLeft: 40 }} />
-                            </div>
+                            <Link href="/actions">
+                                <button style={{
+                                    padding: '10px 20px',
+                                    backgroundColor: 'var(--color-primary)',
+                                    color: 'white',
+                                    border: 'none',
+                                    borderRadius: 8,
+                                    cursor: 'pointer',
+                                    fontWeight: 600,
+                                    marginRight: 15,
+                                    transition: 'background-color 0.2s'
+                                }}>
+                                    Home
+                                </button>
+                            </Link>
                             <Link href="/notifications">
-                                <button className="notification-bell" title="Notifications">
-                                    <MdNotifications style={{ fontSize: '1.3rem' }} />
+                                <button className="notification-bell big-bell" title="Notifications">
+                                    <MdNotifications style={{ fontSize: '2.2rem' }} />
                                     {unreadCount > 0 && (
                                         <span className="notification-badge">{unreadCount}</span>
                                     )}
                                 </button>
                             </Link>
-                            <button className="post-job-btn"><MdAdd style={{ fontSize: '1.4rem', marginRight: 5 }} />Post a Job</button>
+                            <Link href="/hire-proffesion">
+                                <button className="post-job-btn"><MdAdd style={{ fontSize: '1.4rem', marginRight: 5 }} />Post a Job</button>
+                            </Link>
                         </div>
                     </header>
 
@@ -398,14 +432,14 @@ export default function HireDashboardPage() {
                             <div className="stat-card">
                                 <div className="stat-content">
                                     <div className="stat-number">0</div>
-                                    Shortliste
+                                    Shortlisted
                                 </div>
                                 <span className="icon stat-icon" style={{ backgroundColor: "var(--color-stat-2)", color: "var(--color-stat-icon-2)" }}><MdBookmark /></span>
                             </div>
                             <div className="stat-card">
                                 <div className="stat-content">
                                     <div className="stat-number">0</div>
-                                    Applicat
+                                    Applicants
                                 </div>
                                 <span className="icon stat-icon" style={{ backgroundColor: "var(--color-stat-4)", color: "var(--color-stat-icon-4)" }}><MdDescription /></span>
                             </div>

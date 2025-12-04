@@ -6,7 +6,7 @@ import { auth, db, storage, storageBucketName } from "../../lib/firebase";
 import { doc, setDoc, serverTimestamp, collection, query, where, getDocs } from "firebase/firestore";
 import { ref as sRef, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import SeekerSidebar from "../../components/SeekerSidebar";
-import { MdWork, MdEmail, MdVisibility, MdEdit, MdSearch } from 'react-icons/md';
+import { MdWork, MdEmail, MdVisibility, MdEdit, MdSearch, MdStar, MdNotifications } from 'react-icons/md';
 // Note: we no longer call `updateProfile` on the Auth user here; profile changes
 // are persisted to Firestore only to avoid requiring auth updates from the client.
 
@@ -167,6 +167,11 @@ export default function HireDashboardPage() {
     const [error, setError] = useState<string | null>(null);
     const [manualFetch, setManualFetch] = useState(false);
 
+    // Rating state
+    const [averageRating, setAverageRating] = useState<number>(0);
+    const [totalRatings, setTotalRatings] = useState<number>(0);
+    const [ratingPercentage, setRatingPercentage] = useState<number>(0);
+
     // fetchAll is defined outside the effect so it can be called manually (Refresh button)
     const fetchAll = async () => {
         const user = auth.currentUser;
@@ -192,6 +197,21 @@ export default function HireDashboardPage() {
 
             console.log('📊 DEBUG: Query returned', querySnapshot.size, 'documents');
 
+            // Store seeker-proffessian data
+            const seekerJobs: Job[] = [];
+            querySnapshot.forEach((doc) => {
+                const data = doc.data();
+                console.log('📄 DEBUG: Seeker Document ID:', doc.id, 'Data:', data);
+                seekerJobs.push({
+                    id: doc.id,
+                    searchJob: data.searchJob || 'Untitled Job',
+                    cityTown: data.cityTown || 'N/A',
+                    numJobs: data.numJobs || 0,
+                    createdBy: data.createdBy || undefined,
+                    appliedBy: Array.isArray(data.appliedBy) ? data.appliedBy : [],
+                });
+            });
+
             // Fetch hire-proffession data for current user (for job display)
             const hireProfessionRef = collection(db, "hire-proffession");
             console.log('📚 DEBUG: Querying collection: hire-proffession for jobs display');
@@ -215,7 +235,7 @@ export default function HireDashboardPage() {
                 });
             });
 
-            setJobs(userJobs);
+            setJobs([...seekerJobs, ...userJobs]);
 
             // Update stats
             setStats({
@@ -224,11 +244,64 @@ export default function HireDashboardPage() {
                 application: "-",
                 savedCandidates: "-",
             });
+
+            // Fetch ratings for current user
+            await fetchUserRatings(user.uid);
         } catch (err: any) {
             console.error(err);
             setError('Failed to load your job data');
         } finally {
             setLoading(false);
+        }
+    };
+
+    // Fetch user ratings
+    const fetchUserRatings = async (userId: string) => {
+        try {
+            console.log('🌟 Fetching ratings for user:', userId);
+            const ratingsRef = collection(db, 'ratings');
+            const q = query(ratingsRef, where('seekerId', '==', userId));
+            const ratingsSnapshot = await getDocs(q);
+
+            console.log('📊 Ratings found:', ratingsSnapshot.size);
+
+            if (!ratingsSnapshot.empty) {
+                let totalRating = 0;
+                let count = 0;
+
+                ratingsSnapshot.forEach((doc) => {
+                    const data = doc.data();
+                    console.log('⭐ Rating data:', data);
+                    if (data.rating && typeof data.rating === 'number') {
+                        totalRating += data.rating;
+                        count++;
+                    }
+                });
+
+                if (count > 0) {
+                    const average = totalRating / count;
+                    const percentage = (average / 5) * 100;
+                    console.log('✅ Setting ratings - Average:', average, 'Count:', count, 'Percentage:', percentage);
+                    setAverageRating(average);
+                    setTotalRatings(count);
+                    setRatingPercentage(percentage);
+                } else {
+                    console.log('⚠️ No valid ratings found');
+                    setAverageRating(0);
+                    setTotalRatings(0);
+                    setRatingPercentage(0);
+                }
+            } else {
+                console.log('ℹ️ No ratings in database');
+                setAverageRating(0);
+                setTotalRatings(0);
+                setRatingPercentage(0);
+            }
+        } catch (error) {
+            console.error('❌ Error fetching ratings:', error);
+            setAverageRating(0);
+            setTotalRatings(0);
+            setRatingPercentage(0);
         }
     };
 
@@ -304,12 +377,37 @@ export default function HireDashboardPage() {
                 <main className="main-content">
                     <header className="top-header">
                         <nav className="nav-links">
-                            <a href="/actions">Home</a>
-
                         </nav>
-                        <div className="search-area">
-                            <input className="search-input" placeholder="Search here..." style={{ paddingLeft: 35 }} />
-                            <MdSearch style={{ position: 'absolute', left: 10, fontSize: '1.2rem', color: 'var(--color-text-subtle)' }} />
+                        <div className="search-area" style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                            <Link href="/actions">
+                                <button style={{
+                                    padding: '10px 20px',
+                                    borderRadius: '8px',
+                                    border: 'none',
+                                    background: '#F3B802',
+                                    color: 'white',
+                                    cursor: 'pointer',
+                                    fontWeight: '600',
+                                    fontSize: '0.95rem'
+                                }}>
+                                    Home
+                                </button>
+                            </Link>
+                            <Link href="/notifications">
+                                <button style={{
+                                    padding: '10px',
+                                    borderRadius: '8px',
+                                    border: 'none',
+                                    background: '#f8f7f7ff',
+                                    color: 'white',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center'
+                                }}>
+                                    <MdNotifications style={{ fontSize: '2rem', color: 'black' }} />
+                                </button>
+                            </Link>
                             <Link href="/seeker-professional">
                                 <button className="post-job-btn">Applying jobs</button>
                             </Link>
@@ -330,18 +428,6 @@ export default function HireDashboardPage() {
                                     <div className="stat-content">
                                         <div className="stat-number">{stats.postedJobs}</div>
                                         Posted Job
-                                        <button
-                                            style={{ margin: '8px 0', padding: '4px 12px', borderRadius: 6, border: '1px solid var(--color-gray-border)', background: '#F3B802', color: 'white', cursor: 'pointer', fontSize: '0.95rem' }}
-                                            onClick={() => setShowPostedJobs((prev) => !prev)}
-                                        >
-                                            {showPostedJobs ? 'Hide Posted Jobs' : 'Show Posted Jobs'}
-                                        </button>
-                                        {showPostedJobs && jobs.slice(0, 5).map((job) => (
-                                            <div key={job.id} style={{ marginTop: 4, fontSize: '0.95rem', color: 'var(--color-text-subtle)' }}>
-                                                <span style={{ fontWeight: 500 }}>{job.searchJob ? job.searchJob : <span style={{ color: 'red' }}>No job name</span>}</span>
-                                                <span style={{ marginLeft: 8, color: '#888' }}>{job.cityTown ? job.cityTown : <span style={{ color: 'red' }}>No city name</span>}</span>
-                                            </div>
-                                        ))}
                                     </div>
                                     <span className="icon stat-icon"><MdWork /></span>
                                 </div>
@@ -366,6 +452,39 @@ export default function HireDashboardPage() {
                                     </div>
                                     <span className="icon stat-icon" style={{ backgroundColor: "var(--color-stat-4)", color: "var(--color-stat-icon-4)" }}><MdEdit /></span>
                                 </div>
+
+                                {/* Rating Card */}
+                                <div className="stat-card" style={{ backgroundColor: '#fef3c7', borderLeft: '4px solid #f59e0b' }}>
+                                    <div className="stat-content">
+                                        <div className="stat-number" style={{ color: '#f59e0b' }}>
+                                            {ratingPercentage > 0 ? `${ratingPercentage.toFixed(0)}%` : 'No ratings'}
+                                        </div>
+                                        <div style={{ fontSize: '0.9rem', marginBottom: '8px' }}>Performance Rating</div>
+                                        {totalRatings > 0 ? (
+                                            <>
+                                                <div style={{ display: 'flex', gap: '2px', marginBottom: '8px' }}>
+                                                    {[1, 2, 3, 4, 5].map((star) => (
+                                                        <MdStar
+                                                            key={star}
+                                                            style={{
+                                                                fontSize: '1.5rem',
+                                                                color: star <= Math.round(averageRating) ? '#f59e0b' : '#d1d5db'
+                                                            }}
+                                                        />
+                                                    ))}
+                                                </div>
+                                                <div style={{ fontSize: '0.85rem', color: '#92400e' }}>
+                                                    {averageRating.toFixed(1)} stars • {totalRatings} rating{totalRatings > 1 ? 's' : ''}
+                                                </div>
+                                            </>
+                                        ) : (
+                                            <div style={{ fontSize: '0.85rem', color: '#92400e', marginTop: '8px' }}>
+                                                No ratings yet
+                                            </div>
+                                        )}
+                                    </div>
+                                    <span className="icon stat-icon" style={{ backgroundColor: '#fbbf24', color: 'white' }}><MdStar /></span>
+                                </div>
                             </div>
                         )}
 
@@ -373,8 +492,13 @@ export default function HireDashboardPage() {
                             <div className="job-views-panel">
                                 <h3 style={{ marginBottom: 10 }}>Job Views</h3>
                                 <div className="job-views-header">
-                                    <select>
-                                        <option>...</option>
+                                    <select style={{ padding: '8px 12px', borderRadius: '6px', border: '1px solid var(--color-gray-border)', fontSize: '0.9rem', cursor: 'pointer', minWidth: '200px' }}>
+                                        <option value="">All Posted Jobs</option>
+                                        {jobs.filter(job => job.createdBy === auth.currentUser?.uid).map((job) => (
+                                            <option key={job.id} value={job.id}>
+                                                {job.searchJob || 'Untitled Job'}
+                                            </option>
+                                        ))}
                                     </select>
                                 </div>
 
@@ -427,31 +551,34 @@ export default function HireDashboardPage() {
                                     </button>
                                 </h3>
 
-                                {manualFetch && loading && <div>Loading jobs you can apply for...</div>}
+                                {manualFetch && loading && <div>Loading your posted jobs...</div>}
                                 {manualFetch && error && <div style={{ color: "red" }}>{error}</div>}
 
-                                {/* Filter jobs to show only those the user has not applied for and did not create */}
+                                {/* Show jobs created by current user */}
                                 {manualFetch && !loading && jobs.filter(job => {
                                     const userId = auth.currentUser?.uid;
-                                    if (!userId) return false; // If not logged in, show no jobs
-                                    return job.createdBy !== userId && !(job.appliedBy && job.appliedBy.includes(userId));
+                                    if (!userId) return false;
+                                    return job.createdBy === userId;
                                 }).length === 0 && (
                                         <div style={{ padding: 20, textAlign: 'center', color: 'var(--color-text-subtle)' }}>
-                                            No jobs available for you to apply.
+                                            You haven't posted any jobs yet.
                                         </div>
                                     )}
 
                                 {manualFetch && !loading && jobs.filter(job => {
                                     const userId = auth.currentUser?.uid;
                                     if (!userId) return false;
-                                    return job.createdBy !== userId && !(job.appliedBy && job.appliedBy.includes(userId));
+                                    return job.createdBy === userId;
                                 }).map((job) => (
                                     <div className="job-item" key={job.id}>
                                         <div className="job-details" style={{ display: 'flex', alignItems: 'center' }}>
                                             <span className="company-logo company-logo-p">J</span>
-                                            <div>
+                                            <div style={{ flex: 1 }}>
                                                 <div className="job-title">{job.searchJob ? job.searchJob : <span style={{ color: 'red' }}>No job name</span>}</div>
                                                 <div className="job-meta">{job.cityTown ? job.cityTown : <span style={{ color: 'red' }}>No city name</span>}</div>
+                                                <div className="job-meta" style={{ marginTop: '4px' }}>
+                                                    <strong>Number of jobs:</strong> {job.numJobs || 0}
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
@@ -459,35 +586,7 @@ export default function HireDashboardPage() {
                             </div>
 
                             {/* New section: Jobs user has already applied for */}
-                            <div className="posted-job-panel" style={{ marginTop: 32 }}>
-                                <h3 style={{ marginBottom: 20, display: 'flex', alignItems: 'center', gap: 12, color: '#2563eb' }}>
-                                    <span>Jobs You Have Applied For</span>
-                                </h3>
-                                {manualFetch && !loading && jobs.filter(job => {
-                                    const userId = auth.currentUser?.uid;
-                                    if (!userId) return false;
-                                    return job.appliedBy && job.appliedBy.includes(userId);
-                                }).length === 0 && (
-                                        <div style={{ padding: 20, textAlign: 'center', color: 'var(--color-text-subtle)' }}>
-                                            You have not applied for any jobs yet.
-                                        </div>
-                                    )}
-                                {manualFetch && !loading && jobs.filter(job => {
-                                    const userId = auth.currentUser?.uid;
-                                    if (!userId) return false;
-                                    return job.appliedBy && job.appliedBy.includes(userId);
-                                }).map((job) => (
-                                    <div className="job-item" key={job.id}>
-                                        <div className="job-details" style={{ display: 'flex', alignItems: 'center' }}>
-                                            <span className="company-logo company-logo-p">J</span>
-                                            <div>
-                                                <div className="job-title">{job.searchJob ? job.searchJob : <span style={{ color: 'red' }}>No job name</span>}</div>
-                                                <div className="job-meta">{job.cityTown ? job.cityTown : <span style={{ color: 'red' }}>No city name</span>}</div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
+
                         </div>
                     </div>
                 </main>

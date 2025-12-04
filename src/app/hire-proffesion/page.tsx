@@ -92,16 +92,63 @@ export default function HireProffesionPage() {
             btn.textContent = "Locating...";
         }
         navigator.geolocation.getCurrentPosition(
-            (pos) => {
-                if (btn) {
-                    btn.disabled = false;
-                    btn.textContent = "Find current";
+            async (pos) => {
+                const lat = pos.coords.latitude;
+                const lon = pos.coords.longitude;
+
+                try {
+                    // Use OpenStreetMap's Nominatim API for reverse geocoding
+                    const response = await fetch(
+                        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`,
+                        {
+                            headers: {
+                                'User-Agent': 'NammaKarya/1.0'
+                            }
+                        }
+                    );
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        const address = data.address;
+
+                        // Extract city/town name
+                        const city = address.city ||
+                            address.town ||
+                            address.village ||
+                            address.municipality ||
+                            address.county ||
+                            'Unknown City';
+
+                        // Extract locality/area name
+                        const locality = address.neighbourhood ||
+                            address.suburb ||
+                            address.road ||
+                            address.hamlet ||
+                            'Unknown Locality';
+
+                        setCityTown(city);
+                        setLocality(locality);
+                        setUseCurrent(true);
+
+                        if (btn) {
+                            btn.disabled = false;
+                            btn.textContent = "Find current";
+                        }
+                    } else {
+                        throw new Error('Failed to fetch address');
+                    }
+                } catch (error) {
+                    console.error('Reverse geocoding error:', error);
+                    // Fallback to coordinates if reverse geocoding fails
+                    setCityTown(`Coords: ${lat.toFixed(5)}, ${lon.toFixed(5)}`);
+                    setLocality("Current location (geocoding unavailable)");
+                    setUseCurrent(true);
+
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.textContent = "Find current";
+                    }
                 }
-                const lat = pos.coords.latitude.toFixed(5);
-                const lon = pos.coords.longitude.toFixed(5);
-                setCityTown(`Coords: ${lat}, ${lon}`);
-                setLocality("Current location (allow permission to use address)");
-                setUseCurrent(true);
             },
             (err) => {
                 if (btn) {
@@ -218,13 +265,18 @@ export default function HireProffesionPage() {
                         <div className="flex flex-wrap gap-4 mb-0">
                             <div className="flex-1 min-w-[200px]">
                                 <label htmlFor="numJobs" className="block text-sm text-gray-600 mb-1">Number of jobs</label>
-                                <select id="numJobs" name="numJobs" aria-label="Number of jobs" value={numJobs} onChange={(e) => setNumJobs(e.target.value)} className="w-full p-2.5 rounded-lg border">
-                                    <option value="">Any</option>
-                                    <option value="1">1</option>
-                                    <option value="5">Up to 5</option>
-                                    <option value="10">Up to 10</option>
-                                    <option value="50">Up to 50</option>
-                                </select>
+                                <input
+                                    id="numJobs"
+                                    name="numJobs"
+                                    type="number"
+                                    min="1"
+                                    step="1"
+                                    placeholder="Enter number of jobs"
+                                    aria-label="Number of jobs"
+                                    value={numJobs}
+                                    onChange={(e) => setNumJobs(e.target.value)}
+                                    className="w-full p-2.5 rounded-lg border focus:border-[#E7AD01] focus:ring-2 focus:ring-[#E7AD01] focus:ring-opacity-50"
+                                />
                                 <div className="mt-3">
                                     <label className="block text-sm text-gray-600 mb-2">Job shift</label>
                                     <div role="radiogroup" aria-label="Job shift" className="flex gap-2">

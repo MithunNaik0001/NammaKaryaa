@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { auth, db } from "../../lib/firebase";
-import { collection, query, where, getDocs, doc, deleteDoc, onSnapshot, addDoc } from "firebase/firestore";
+import { collection, query, where, getDocs, doc, deleteDoc, onSnapshot, addDoc, serverTimestamp } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import SeekerSidebar from "../../components/SeekerSidebar";
 
@@ -189,13 +189,98 @@ export default function SeekerAppliedJobsPage() {
         const appliedAt = new Date().toISOString();
 
         try {
+            // Get job details to find job owner
+            const jobQuery = query(
+                collection(db, 'proffessional'),
+                where('__name__', '==', jobId)
+            );
+            const jobSnapshot = await getDocs(jobQuery);
+
+            if (jobSnapshot.empty) {
+                alert('Job not found');
+                return;
+            }
+
+            const jobData = jobSnapshot.docs[0].data();
+            const jobOwnerId = jobData.createdBy;
+            const jobTitle = jobData.searchJob || 'Job Position';
+
+            // Get seeker profile information
+            const seekerQuery = query(
+                collection(db, 'seeker-proffessian'),
+                where('createdBy', '==', user.uid)
+            );
+            const seekerSnapshot = await getDocs(seekerQuery);
+
+            let seekerName = user.displayName || 'Job Seeker';
+            let seekerProfession = '';
+            let seekerCity = '';
+            let seekerPhone = '';
+
+            if (!seekerSnapshot.empty) {
+                const seekerData = seekerSnapshot.docs[0].data();
+                seekerName = seekerData.name || user.displayName || 'Job Seeker';
+                seekerProfession = (seekerData.selectedJobs && seekerData.selectedJobs.length > 0)
+                    ? seekerData.selectedJobs.join(', ')
+                    : seekerData.profession || '';
+                seekerCity = seekerData.cityTown || seekerData.city || '';
+                seekerPhone = seekerData.phoneNumber || '';
+            }
+
+            // Get seeker requirement information
+            const requirementQuery = query(
+                collection(db, 'seeker-requirement'),
+                where('createdBy', '==', user.uid)
+            );
+            const requirementSnapshot = await getDocs(requirementQuery);
+
+            let seekerEducation = '';
+            let seekerExperience = '';
+            let seekerWhatsApp = '';
+
+            if (!requirementSnapshot.empty) {
+                const reqData = requirementSnapshot.docs[0].data();
+                seekerEducation = (reqData.minimumEducation && reqData.minimumEducation.length > 0)
+                    ? reqData.minimumEducation.join(', ')
+                    : '';
+                seekerExperience = (reqData.experience && reqData.experience.length > 0)
+                    ? reqData.experience.join(', ')
+                    : '';
+                seekerPhone = reqData.phoneNumber || seekerPhone;
+                seekerWhatsApp = reqData.whatsappNumber || '';
+            }
+
+            // Create application record
             await addDoc(collection(db, 'appliedJobs'), {
                 userId: user.uid,
                 jobId,
                 appliedAt,
                 status: 'pending',
             });
-            alert('Application submitted successfully!');
+
+            // Create notification for job owner
+            if (jobOwnerId) {
+                await addDoc(collection(db, 'notifications'), {
+                    recipientId: jobOwnerId,
+                    senderId: user.uid,
+                    type: 'job_application',
+                    title: 'New Job Application',
+                    message: `${seekerName} has applied for ${jobTitle}`,
+                    jobId: jobId,
+                    jobTitle: jobTitle,
+                    seekerName: seekerName,
+                    seekerProfession: seekerProfession,
+                    seekerCity: seekerCity,
+                    seekerPhone: seekerPhone,
+                    seekerWhatsApp: seekerWhatsApp,
+                    seekerEducation: seekerEducation,
+                    seekerExperience: seekerExperience,
+                    read: false,
+                    createdAt: serverTimestamp(),
+                });
+            }
+
+            alert('Application submitted successfully! The employer will be notified.');
         } catch (error) {
             console.error("Error applying for job:", error);
             alert('Failed to submit application. Please try again.');
