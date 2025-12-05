@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { auth, db } from "../../lib/firebase";
-import { collection, query, getDocs, orderBy } from "firebase/firestore";
+import { collection, query, getDocs, orderBy, where } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import SeekerSidebar from "../../components/SeekerSidebar";
 import { MdLocationOn, MdAttachMoney, MdSchedule, MdPeople, MdSearch, MdFilterList, MdPhone } from 'react-icons/md';
@@ -54,29 +54,34 @@ export default function SeekerJobsPage() {
             const querySnapshot = await getDocs(q);
             const jobsList: Job[] = [];
 
-            // Fetch candidate requirements to get contact info
-            const reqQuery = query(collection(db, "candidate-requermen"));
-            const reqSnapshot = await getDocs(reqQuery);
-            const contactMap = new Map();
-
-            reqSnapshot.forEach((doc) => {
-                const reqData = doc.data();
-                const userId = reqData.createdBy || reqData.userId;
-                if (userId) {
-                    contactMap.set(userId, {
-                        mobile: reqData.mobile || "",
-                        whatsapp: reqData.whatsapp || ""
-                    });
-                }
-            });
-
-            querySnapshot.forEach((doc) => {
-                const data = doc.data();
+            // Fetch all jobs first and get their contact info individually
+            for (const jobDoc of querySnapshot.docs) {
+                const data = jobDoc.data();
                 const userId = data.createdBy || data.userId;
-                const contact = contactMap.get(userId) || {};
+
+                // Fetch candidate requirement for this specific user
+                let mobile = "";
+                let whatsapp = "";
+
+                if (userId) {
+                    const reqQuery = query(
+                        collection(db, "candidate-requermen"),
+                        where("createdBy", "==", userId)
+                    );
+                    const reqSnapshot = await getDocs(reqQuery);
+
+                    if (!reqSnapshot.empty) {
+                        const reqData = reqSnapshot.docs[0].data();
+                        mobile = reqData.mobile || "";
+                        whatsapp = reqData.whatsapp || "";
+                        console.log(`✅ Found contact for ${data.searchJob}: Mobile=${mobile}, WhatsApp=${whatsapp}`);
+                    } else {
+                        console.log(`⚠️ No contact found for ${data.searchJob} (userId: ${userId})`);
+                    }
+                }
 
                 jobsList.push({
-                    id: doc.id,
+                    id: jobDoc.id,
                     searchJob: data.searchJob || "",
                     numJobs: data.numJobs || "",
                     minIncome: data.minIncome,
@@ -88,10 +93,10 @@ export default function SeekerJobsPage() {
                     locality: data.locality || "",
                     createdAt: data.createdAt || "",
                     createdBy: data.createdBy || "",
-                    mobile: contact.mobile,
-                    whatsapp: contact.whatsapp,
+                    mobile: mobile,
+                    whatsapp: whatsapp,
                 });
-            });
+            }
 
             setJobs(jobsList);
             setFilteredJobs(jobsList);
@@ -693,20 +698,6 @@ export default function SeekerJobsPage() {
                                             <Link href={`/job-details/${job.id}`}>
                                                 <button className="apply-btn">candidate requirement</button>
                                             </Link>
-                                            {job.whatsapp && (
-                                                <a href={`https://wa.me/${job.whatsapp.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hi, I'm interested in the ${job.searchJob || 'position'}.`)}`} target="_blank" rel="noopener noreferrer">
-                                                    <button className="contact-btn whatsapp-btn">
-                                                        <FaWhatsapp /> WhatsApp
-                                                    </button>
-                                                </a>
-                                            )}
-                                            {job.mobile && (
-                                                <a href={`tel:${job.mobile}`}>
-                                                    <button className="contact-btn call-btn">
-                                                        <MdPhone /> Call
-                                                    </button>
-                                                </a>
-                                            )}
                                         </div>
                                     </div>
                                 </div>

@@ -6,6 +6,8 @@ import { useParams, useRouter } from "next/navigation";
 import { db, auth } from "../../../lib/firebase";
 import { doc, getDoc, collection, query, where, getDocs, addDoc, serverTimestamp } from "firebase/firestore";
 import SeekerSidebar from "../../../components/SeekerSidebar";
+import { MdPhone } from 'react-icons/md';
+import { FaWhatsapp } from 'react-icons/fa';
 
 type JobData = {
     searchJob: string;
@@ -471,6 +473,40 @@ export default function JobDetailsPage() {
                     text-decoration: underline;
                 }
 
+                .contact-btn {
+                    padding: 12px 24px;
+                    border: none;
+                    border-radius: 8px;
+                    font-size: 0.95rem;
+                    font-weight: 600;
+                    cursor: pointer;
+                    transition: all 0.2s;
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 8px;
+                    color: white;
+                }
+
+                .whatsapp-btn {
+                    background-color: #25D366;
+                }
+
+                .whatsapp-btn:hover {
+                    background-color: #20BA5A;
+                    transform: translateY(-2px);
+                    box-shadow: 0 4px 8px rgba(37, 211, 102, 0.3);
+                }
+
+                .call-btn {
+                    background-color: #007AFF;
+                }
+
+                .call-btn:hover {
+                    background-color: #0066DD;
+                    transform: translateY(-2px);
+                    box-shadow: 0 4px 8px rgba(0, 122, 255, 0.3);
+                }
+
                 .apply-section {
                     background: linear-gradient(135deg, var(--color-primary) 0%, #2ec589 100%);
                     border-radius: 12px;
@@ -652,28 +688,20 @@ export default function JobDetailsPage() {
                                     {req.contact && (req.contact.mobile || req.contact.whatsapp) && (
                                         <div>
                                             <div className="info-label" style={{ marginBottom: '12px' }}>Contact Information</div>
-                                            <div className="contact-info">
-                                                {req.contact.mobile && (
-                                                    <div className="contact-item">
-                                                        <span className="contact-icon">📱</span>
-                                                        <div>
-                                                            <div style={{ fontSize: '0.85rem', color: 'var(--color-text-subtle)' }}>Mobile</div>
-                                                            <a href={`tel:${req.contact.mobile}`} className="contact-link">
-                                                                {req.contact.mobile}
-                                                            </a>
-                                                        </div>
-                                                    </div>
-                                                )}
+                                            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                                                 {req.contact.whatsapp && (
-                                                    <div className="contact-item">
-                                                        <span className="contact-icon">💬</span>
-                                                        <div>
-                                                            <div style={{ fontSize: '0.85rem', color: 'var(--color-text-subtle)' }}>WhatsApp</div>
-                                                            <a href={`https://wa.me/91${req.contact.whatsapp}`} target="_blank" rel="noopener noreferrer" className="contact-link">
-                                                                {req.contact.whatsapp}
-                                                            </a>
-                                                        </div>
-                                                    </div>
+                                                    <a href={`https://wa.me/91${req.contact.whatsapp.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hi, I'm interested in the ${jobData.searchJob || 'position'}.`)}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
+                                                        <button className="contact-btn whatsapp-btn">
+                                                            <FaWhatsapp /> WhatsApp
+                                                        </button>
+                                                    </a>
+                                                )}
+                                                {req.contact.mobile && (
+                                                    <a href={`tel:${req.contact.mobile}`} style={{ textDecoration: 'none' }}>
+                                                        <button className="contact-btn call-btn">
+                                                            <MdPhone /> Call
+                                                        </button>
+                                                    </a>
                                                 )}
                                             </div>
                                         </div>
